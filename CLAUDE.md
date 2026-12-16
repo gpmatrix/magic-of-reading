@@ -1,0 +1,45 @@
+# Magic of Reading Games
+
+A single-page reading-games web app for the Magic of Reading (MOR 1) dyslexia program. Everything lives in `index.html`: markup, CSS, and JavaScript. No build step.
+
+## Run it
+
+Open `index.html` in a browser, or serve the folder:
+
+```
+python3 -m http.server 8000
+```
+
+It needs internet for two things: Google Fonts (Fredoka, Lexend) and three.js r128 from cdnjs (used only by the 3D quest map; the app falls back to a flat SVG map if it fails to load or WebGL is missing).
+
+## What is in the app
+
+- **Home screen**: logo, then Games, Quest for the Magic of Reading, Website, Certifications.
+- **Games hub**: Quest map panel at the top (four lands and the castle, hero on the current land; tap a land to open its games), 8 core games, then the "New potential games" section grouped as Phonics & decoding, Spelling, Reading fluency, Keeping kids coming back. A "Focus set" toggle shows only six chosen games.
+- **26 games**, each a function `RUN.<id>(box, score)` that renders into `box` and may return a cleanup function. Ids: match, build, swat, bingo, boom, connect, color, hunt, balloons, ships, living, trail, arch, blend, family, syllable, vowel, missing, scramble, spell, rhyme, sentence, story, speed, ladder, quest. (The Word Garden game was removed; `prog.words` is still recorded but no longer shown.)
+- **Quest for the Magic of Reading**: journey map through four lands to the castle with three heroes (Kyle the Wizard, Rocky the Dragon, Murphy the Unicorn). `journey3D()` is the three.js version; `journeyArt()` and the `.jmap` markup are the flat fallback.
+- **Kyle the Word Wizard**: help bubble (`HELP` text per game) and a guided tour (`TOUR` steps).
+
+## Where things are in index.html
+
+- Design tokens: the first `:root` block. A second "V2 design layer" block further down overrides much of the earlier CSS; edit there first.
+- Word data: `WORDS` (Dolch lists by level), `SENTENCES`, `CVC`, `FAMILIES`, `SYLL`, `RHYMES`, `STORIES`, `LADDERS`, `TRAIL_WORDS`, `SYL_WORDS`.
+- Game registry: `GAMES` (core 8) and `NEW_GAMES`; `ALL` is both. Icons are in `ICONS`, keyed by game id.
+- Flash card scenes: `LIVE.<word>` objects with a canvas `draw(k, t, W, H)` function.
+- V3 layer: `BUDDY` (Kyle reacts in the corner on every right or wrong `.msg`, answer streak banner at 3, 5, 10, streak dots in the game header, +1 pops) and `PICS`/`picSVG()`/`picImg()` for drawn pictures.
+- Shared helpers: `speak()` (browser text-to-speech), `finish()` (results screen, stars, garden and quest recording), `FX` (sparkles, confetti, sound effects), `showScreen()`, `home()`, `open(id)`.
+
+## Saved state (localStorage, per device)
+
+- `mor_stars`: best stars per game
+- `mor_prog`: `{plays, words, badges, hero, jseen, lands}` for garden, daily quest, and quest map
+- `mor_focus`, `mor_mute`, `mor_toured`: toggles
+- `mor_place`: `{s, g, lv, t}` = last screen, open game, word list, time. On load the app returns there and Kyle says welcome back. Saved in `showScreen()`, `home()`, `open()` and on word-list change. A game restarts from its first round.
+
+## Known open items
+
+- The Website button points at `https://www.dyslexiacenterofutah.org`, which was a guess. Confirm the real URL.
+- Rhyme Time and Syllable Balloons use drawn SVG pictures from `PICS` (viewBox 0 0 100 100, keyed by word). Emoji remain in `RHYMES`/`SYL_WORDS` only as a fallback for a word without art; add new art to `PICS` when adding words.
+- Voices come from the device's text-to-speech; letter sounds are approximated from spellings like "buh". Recorded audio clips would be cleaner.
+- The file's outer `<html>/<head>` wrapper and the small reset at the very top were added by the Claude artifact host. They are safe to keep or tidy.
+- `reference/` holds the source images the design was based on (logo, alphabet arc, soft-g gym card).
