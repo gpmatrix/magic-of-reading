@@ -2635,8 +2635,8 @@ function resumePlace(name){let p=null;try{p=JSON.parse(localStorage.getItem("mor
 
 // ===== Cloud saving with Supabase: an adult signs in, each child gets a profile, progress follows them to any device =====
 // The publishable (anon) key is meant to be in the page: row level security in supabase/schema.sql keeps each adult's children private.
-const SUPABASE_URL="";
-const SUPABASE_KEY="";
+const SUPABASE_URL="https://kdoketyyisuenyvfxdpc.supabase.co";
+const SUPABASE_KEY="sb_publishable_OVGZC6hbbqXgkRAY_pbCQg_vOdnttlx";
 const CLOUD=window.CLOUD=(()=>{
   const on=!!(SUPABASE_URL&&SUPABASE_KEY&&window.supabase);
   const sb=on?supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}}):null;
