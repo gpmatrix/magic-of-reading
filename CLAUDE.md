@@ -57,6 +57,6 @@ It needs internet for two things: Google Fonts (Fredoka, Lexend) and three.js r1
 
 - The Website button points at `https://www.dyslexiacenterofutah.org`, which was a guess. Confirm the real URL.
 - Rhyme Time and Syllable Balloons use drawn SVG pictures from `PICS` (viewBox 0 0 100 100, keyed by word). Emoji remain in `RHYMES`/`SYL_WORDS` only as a fallback for a word without art; add new art to `PICS` when adding words.
-- Letter sounds are recorded: `audio/alphabet.m4a` holds each letter A–Z as name then sound. `LETTER_AUDIO` (after `SOUND` in index.html) has the start/end times for every clip and plays them with Web Audio; `sayLetter(L)` plays a letter's sound and falls back to text-to-speech until the file loads. If the recording is replaced, re-measure the times. Words and sentences still use the device's text-to-speech.
+- Letter sounds are recorded: `audio/alphabet.m4a` holds each letter A–Z as name then sound. `LETTER_AUDIO` (after `SOUND` in index.html) has the start/end times for every clip and plays them with Web Audio; `sayLetter(L)` plays a letter's sound, `sayName(L)` its name, `sayNameThenSound(L)` both; all fall back to text-to-speech until the file loads. If the recording is replaced, re-measure the times. Words and sentences still use the device's text-to-speech.
 - The file's outer `<html>/<head>` wrapper and the small reset at the very top were added by the Claude artifact host. They are safe to keep or tidy.
 - `reference/` holds the source images the design was based on (logo, alphabet arc, soft-g gym card).

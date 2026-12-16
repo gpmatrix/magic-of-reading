@@ -985,9 +985,12 @@ const LETTER_AUDIO=(()=>{
   // start loading after the first tap anywhere (browsers only allow sound after a tap)
   addEventListener("pointerdown",()=>{load();if(ctx&&ctx.state==="suspended")ctx.resume()},{capture:true});
   addEventListener("load",()=>setTimeout(load,1200));
-  return {load,sound:L=>play(SND[L]),name:L=>play(NAME[L]),ready:()=>!!buf};
+  return {load,sound:L=>play(SND[L]),name:L=>play(NAME[L]),nameLength:L=>NAME[L]?NAME[L][1]-NAME[L][0]:0,ready:()=>!!buf};
 })();
 function sayLetter(x){const L=String(x||"").toLowerCase();if(/^[a-z]$/.test(L)&&LETTER_AUDIO.sound(L))return;LETTER_AUDIO.load();sayLetter(x)}
+// sayName("b") plays the recorded letter name ("bee"); sayNameThenSound plays "bee", then /b/
+function sayName(x){const L=String(x||"").toLowerCase();if(/^[a-z]$/.test(L)&&LETTER_AUDIO.name(L))return true;LETTER_AUDIO.load();speak(String(x).toUpperCase());return false}
+function sayNameThenSound(x){const L=String(x||"").toLowerCase();if(sayName(L))setTimeout(()=>sayLetter(L),(LETTER_AUDIO.nameLength(L)+.25)*1000);else sayLetter(L)}
 const CVC=["cat","dog","sun","pig","bed","top","bug","hen","map","fin","cup","jog","wet","lip","rug","hat","pen","fox","nut","sit","van","leg","mud","box","jam","kid","pot","web","yak","zip","tub","man"];
 const FAMILIES=[{rime:"at",ok:"chmbrsp",bad:"zkvj"},{rime:"an",ok:"cfmprtv",bad:"gkzs"},{rime:"og",ok:"dfhjl",bad:"kmpz"},{rime:"ig",ok:"bdfjpw",bad:"ckmv"},{rime:"ug",ok:"bhjmrt",bad:"dfkz"},{rime:"en",ok:"dhmpt",bad:"bfgz"},{rime:"op",ok:"chmpt",bad:"bdfj"},{rime:"it",ok:"bfhkps",bad:"dgjn"}];
 const SYLL=["rab|bit","sun|set","nap|kin","pic|nic","bas|ket","pup|pet","mag|net","hap|py","kit|ten","but|ter","in|sect","cac|tus","win|dow","pen|cil","mon|key","gar|den"];
@@ -1260,7 +1263,7 @@ RUN.build=function(box,score){
     box.querySelectorAll(".letter").forEach(b=>b.addEventListener("click",()=>{
       const ch=letters[b.dataset.k].ch;
       if(w[typed.length].toLowerCase()!==ch.toLowerCase()){b.classList.add("shake");setTimeout(()=>b.classList.remove("shake"),400);$("#m",box).textContent="Not that one. Listen again.";$("#m",box).className="msg bad";return}
-      typed+=ch;b.classList.add("used");slots[typed.length-1].textContent=ch;slots[typed.length-1].classList.add("filled");speak(ch);
+      typed+=ch;b.classList.add("used");slots[typed.length-1].textContent=ch;slots[typed.length-1].classList.add("filled");sayName(ch);
       if(typed.length===w.length){correct++;score.textContent=`${correct}/${words.length}`;$("#m",box).textContent="You spelled "+w+"!";$("#m",box).className="msg good";speak(w);round++;setTimeout(next,1100)}
     }));
   }
@@ -1908,7 +1911,7 @@ RUN.arch=function(box,score){
   $("#sayabc",box).addEventListener("click",()=>AZ.forEach((L,i)=>setTimeout(()=>sayLetter(L),i*650)));
   function place(tile,slot){
     if(slot.dataset.l!==tile.dataset.l){misses++;slot.classList.add("shake");setMsg(box,`That is big ${slot.dataset.l}. Find big ${tile.dataset.l}.`,"bad");sayLetter(tile.dataset.l);setTimeout(()=>slot.classList.remove("shake"),400);return false}
-    slot.textContent=tile.dataset.l.toLowerCase();slot.classList.add("filled","pop");tile.remove();placed++;sayLetter(tile.dataset.l);
+    slot.textContent=tile.dataset.l.toLowerCase();slot.classList.add("filled","pop");tile.remove();placed++;sayNameThenSound(tile.dataset.l);
     score.textContent=`${placed}/26`;setMsg(box,`${tile.dataset.l} ${tile.dataset.l.toLowerCase()} says /${snd(tile.dataset.l)}/`,"good");
     if(placed===26)setTimeout(()=>finish(box,"arch",misses<=2?3:misses<=6?2:1,"The whole alphabet is matched!",()=>open("arch")),800);
     return true;
