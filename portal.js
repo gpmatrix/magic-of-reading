@@ -35,7 +35,10 @@ window.PORTAL=(()=>{
     if(ids.length){const {data}=await sb().from("profiles").select("id,display_name,email,role").in("id",ids);(data||[]).forEach(p=>people[p.id]=p)}
     if(kids.length){const {data}=await sb().from("kids").select("id,name").in("id",kids);(data||[]).forEach(k=>kn[k.id]=k.name)}
     list.forEach(m=>{m._from=people[m.from_user];m._kid=kn[m.kid_id]})}
-  function msgHTML(m){return `<article class="pmsg ${m.read_at?"":"new"}"><header><b>${esc(pname(m._from))}</b><span class="prole">${esc(roleName(m._from&&m._from.role))}</span><time>${esc(ago(m.created_at))}</time></header>${m._kid?`<p class="pabout">About ${esc(m._kid)}</p>`:""}<p class="pmtext">${esc(m.body)}</p></article>`}
+  function msgHTML(m){const n=pname(m._from),r=(m._from&&m._from.role)||"admin";
+    return `<article class="pmsg ${m.read_at?"":"new"}"><span class="pmav ${esc(r)}" aria-hidden="true">${esc((n.trim()[0]||"?").toUpperCase())}</span><div class="pmmain">
+      <header><b class="pmfrom">${esc(n)}</b><span class="prole ${esc(r)}">${esc(roleName(r))}</span>${m.read_at?"":`<span class="pmnew">New</span>`}<time datetime="${esc(m.created_at)}">${esc(ago(m.created_at))}</time></header>
+      ${m._kid?`<p class="pabout">About <b>${esc(m._kid)}</b></p>`:""}<p class="pmtext">${esc(m.body)}</p></div></article>`}
   async function inbox(force){
     if(!me)return;if(!unreadList.length&&!force)return;
     let older=[];
