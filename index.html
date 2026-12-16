@@ -808,8 +808,8 @@ body{background:var(--bg) linear-gradient(170deg,var(--sky1) 0%,var(--sky2) 55%,
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js"></script>
-<link rel="stylesheet" href="portal.css">
-<script src="portal.js"></script>
+<link rel="stylesheet" href="portal.css?v=4">
+<script src="portal.js?v=4"></script>
 
 <div class="ambient" id="ambient" aria-hidden="true"></div>
 <section class="landing" id="landing">
@@ -828,6 +828,7 @@ body{background:var(--bg) linear-gradient(170deg,var(--sky1) 0%,var(--sky2) 55%,
 <section class="landing panel" id="account" hidden>
   <h2 id="acctTitle">Parent &amp; teacher sign in</h2>
   <p class="tag" id="acctLead">Sign in to save each child's stars and quest progress, so they can pick up on any device.</p>
+  <p class="announce" id="acctInvite" hidden></p>
   <div class="acctTabs" role="tablist"><button class="on" data-mode="in" role="tab">Sign in</button><button data-mode="up" role="tab">Create account</button></div>
   <form class="acctForm" id="acctForm" novalidate>
     <label id="emailRow">Email<input type="email" id="acctEmail" autocomplete="email" required></label>
@@ -2717,7 +2718,8 @@ const CLOUD=window.CLOUD=(()=>{
     const {data,error}=await sb.from("kids").insert(row).select().single();
     if(error){$("#kidMsg").textContent=/40 children/.test(error.message)?"This account already has 40 children.":"Could not add. Check your connection and try again.";return}
     if(row.stars)L.del("mor_guest");
-    kids.push(data);$("#kidAdd").hidden=true;FX.sparkle();renderKids()}
+    kids.push(data);$("#kidAdd").hidden=true;FX.sparkle();renderKids();
+    const lc=L.get("mor_linkcode",null);if(lc&&lc.code&&lc.u===user.id){const r=await sb.rpc("link_tutor",{kid:data.id,code:lc.code});if(!r.error){data.tutor_id=true;$("#kidMsg").textContent=`${data.name} is connected to ${r.data||lc.name||"your tutor"}.`}}}
   async function showKids(){if(!user){showScreen("account");return}showScreen("kids");manage=false;$("#kidAdd").hidden=true;$("#kidGrid").innerHTML=`<p class="tag">Loading…</p>`;
     try{await loadKids();renderKids()}catch(e){$("#kidGrid").innerHTML=`<p class="tag">Could not reach the server. Check your connection, then try again.</p>`}}
   // account
@@ -2738,16 +2740,27 @@ const CLOUD=window.CLOUD=(()=>{
     else{r=await sb.auth.updateUser({password:pw});if(!r.error){recovering=false;msg.textContent="Password saved.";}}
     if(r.error){msg.textContent=/Invalid login/i.test(r.error.message)?"That email and password don't match.":/not confirmed/i.test(r.error.message)?"Please confirm your email first. Check your inbox for the link.":r.error.message;return}
     $("#acctPass").value="";user=(r.data&&r.data.user)||user;await afterSignIn(true)}
-  async function signOut(){await flush();await sendPlays();await sb.auth.signOut();user=null;kid=null;profile=null;if(window.PORTAL)PORTAL.reset();L.del("mor_kid");L.del("mor_dirty");
+  async function signOut(){L.del("mor_linkcode");$("#acctInvite").hidden=true;await flush();await sendPlays();await sb.auth.signOut();user=null;kid=null;profile=null;if(window.PORTAL)PORTAL.reset();L.del("mor_kid");L.del("mor_dirty");
     applyState(L.get("mor_guest",{}));L.del("mor_guest");paintChip();showScreen("landing")}
   // roles: load who this adult is, record the login, then go to their home screen
   let profile=null;
+  let inviteNote="";
+  // someone opened an invite link: show the sign-up form and say what the invite is for
+  async function showInvite(){const code=L.get("mor_invite",null);if(!code)return;setMode("up");showScreen("account");const b=$("#acctInvite");b.hidden=false;b.textContent="You've been invited to Magic of Reading. Create your account below.";
+    try{const {data}=await sb.rpc("invite_info",{invite_code:code});if(!data)return;
+      if(!data.ok){b.textContent="This invite has already been used or has expired. You can still create an account, or ask for a new invite.";return}
+      const who=data.name?`${data.name}, you've`:"You've";
+      b.textContent=data.role==="parent"?`${who} been invited to Magic of Reading${data.tutor?` by your tutor ${data.tutor}`:""}. Create your account below${data.tutor?`, then add your children. They'll be connected to ${data.tutor}.`:"."}`:`${who} been invited to join Magic of Reading as ${data.role==="admin"?"an admin":"a tutor"}. Create your account below. Already have one? Sign in instead.`}catch(e){}}
   async function afterSignIn(interactive){
     profile=null;
+    try{const code=L.get("mor_invite",null),{data,error}=await sb.rpc("redeem_invite",{invite_code:code});
+      if(!error)L.del("mor_invite");else if(code&&/different email/.test(error.message))inviteNote=error.message;
+      if(!error&&data){if(data.tutor_code)L.set("mor_linkcode",{u:user.id,code:data.tutor_code,name:data.tutor_name||""});if(data.role!=="parent")inviteNote=`Welcome! You joined as ${data.role==="admin"?"an admin":"a tutor"}.`}}catch(e){}
     try{const {data,error}=await sb.from("profiles").select("*").eq("id",user.id).maybeSingle();if(!error&&data)profile=data}catch(e){}
     logLogin();
     if(window.PORTAL)await PORTAL.onSignIn(profile,{interactive,resumingKid:!interactive&&!!L.get("mor_kid",null)});
     if(interactive)goHome();
+    if(inviteNote&&window.PORTAL){const n=inviteNote;inviteNote="";setTimeout(()=>PORTAL.toast(n),700)}
   }
   function goHome(){const r=profile&&profile.role;if(window.PORTAL&&(r==="tutor"||r==="admin"))PORTAL.open(r);else showKids()}
   function logLogin(){if(!profile)return;const last=L.get("mor_loginlog",{});if(last.u===user.id&&Date.now()-last.t<30*60*1000)return;
@@ -2788,9 +2801,11 @@ const CLOUD=window.CLOUD=(()=>{
   async function boot(){
     if(!sb){resumePlace();return}
     wire();
+    const q=new URLSearchParams(location.search),inv=(q.get("invite")||"").trim().toUpperCase();
+    if(inv){L.set("mor_invite",inv);q.delete("invite");history.replaceState(null,"",location.pathname+(q.toString()?"?"+q:"")+location.hash)}
     const {data}=await sb.auth.getSession();user=data.session?data.session.user:null;
     if(recovering)return;
-    if(!user){resumePlace();return}
+    if(!user){resumePlace();if(L.get("mor_invite",null))showInvite();return}
     await afterSignIn(false);
     const id=L.get("mor_kid",null);
     try{await loadKids()}catch(e){ // offline: keep playing from this device's copy

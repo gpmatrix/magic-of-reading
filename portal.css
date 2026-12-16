@@ -190,3 +190,9 @@
 .pvdevice.phone:not(.homebtn):not(.land) .pvstatus{height:47px;padding:0 34px;font-size:15px}
 .pvdevice.homebtn .pvstatus{height:20px;font-size:11px}
 .pvstatus span{letter-spacing:1px;font-size:.8em}
+.pvlink{display:flex;gap:8px;flex-wrap:wrap}
+.pvlink input{flex:1;min-width:220px;font:inherit;font-size:15px;padding:10px 12px;border-radius:14px;border:2px solid var(--line);background:var(--bg);color:var(--fg)}
+.pmodalin a.btn{text-decoration:none;display:inline-flex;align-items:center}
+.ptable .linkbtn.armed{color:#b3261e}
+.pfield small{font-weight:400;color:var(--muted)}
+.pcodebox{flex-wrap:wrap}

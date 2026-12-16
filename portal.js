@@ -81,7 +81,7 @@ window.PORTAL=(()=>{
     if(role==="admin")d.plays=await all((a,b)=>sb().from("plays").select("kid_id,game,stars,words,played_at").gte("played_at",since).order("played_at",{ascending:false}).range(a,b));
     else for(let i=0;i<ids.length;i+=100){const part=ids.slice(i,i+100);d.plays=d.plays.concat(await all((a,b)=>sb().from("plays").select("kid_id,game,stars,words,played_at").in("kid_id",part).gte("played_at",since).order("played_at",{ascending:false}).range(a,b)))}
     let people=[];
-    if(role==="admin"){people=await all((a,b)=>sb().from("profiles").select("*").order("created_at").range(a,b));d.logins=await all((a,b)=>sb().from("logins").select("user_id,role,tz,device,at").gte("at",since).order("at",{ascending:false}).range(a,b))}
+    if(role==="admin"){const iv=await sb().from("invites").select("*").order("created_at",{ascending:false}).limit(200);d.invites=iv.error?null:iv.data||[];people=await all((a,b)=>sb().from("profiles").select("*").order("created_at").range(a,b));d.logins=await all((a,b)=>sb().from("logins").select("user_id,role,tz,device,at").gte("at",since).order("at",{ascending:false}).range(a,b))}
     else{const pid=[...new Set(d.kids.map(k=>k.owner).concat(d.kids.map(k=>k.tutor_id)).filter(Boolean))];if(pid.length){const {data}=await sb().from("profiles").select("id,display_name,email,role,tutor_code,last_seen_at").in("id",pid);people=data||[]}}
     people.forEach(p=>d.people[p.id]=p);d.people[me.id]=Object.assign({},d.people[me.id]||{},me);
     const byKid={};d.plays.forEach(p=>(byKid[p.kid_id]=byKid[p.kid_id]||[]).push(p));
@@ -182,8 +182,9 @@ window.PORTAL=(()=>{
   function tutorMain(){const list=cache.stats,me2=cache.people[me.id]||me,code=me2.tutor_code||me.tutor_code;
     const active=list.filter(s=>s.last7>0).length,att=list.filter(s=>s.status==="attention");
     later(b=>{const c=b.querySelector("#pAll");if(c)c.addEventListener("click",()=>{const fam=[...new Set(list.map(s=>s.k.owner))].map(id=>({id,name:pname(cache.people[id])}));compose(fam,{title:"Message all my families"})});
+      const ivf=b.querySelector("#pInvFam");if(ivf)ivf.addEventListener("click",()=>inviteForm({tutorMode:true}));
       const cp=b.querySelector("#pCopy");if(cp)cp.addEventListener("click",()=>{navigator.clipboard&&navigator.clipboard.writeText(code).then(()=>toast("Code copied."),()=>{})})});
-    return `<section class="pcode"><div><h2>Your tutor code</h2><p class="tag">Families type this code on their Progress reports page to connect a child to you.</p></div><div class="pcodebox"><b>${esc(code||"–")}</b><button class="btn ghost" id="pCopy">Copy</button></div></section>
+    return `<section class="pcode"><div><h2>Your tutor code</h2><p class="tag">Families type this code on their Progress reports page to connect a child to you.</p></div><div class="pcodebox"><b>${esc(code||"–")}</b><button class="btn ghost" id="pCopy">Copy</button><button class="btn ghost" id="pInvFam">Invite a family</button></div></section>
       <div class="pkpis big">${kpi("Students",list.length)}${kpi("Active this week",`${active}`,list.length?`${Math.round(active/list.length*100)}% of students`:"")}${kpi("Games this week",list.reduce((a,s)=>a+s.last7,0),trend(list.reduce((a,s)=>a+s.last7,0),list.reduce((a,s)=>a+s.prev7,0)))}${kpi("Words marked",list.reduce((a,s)=>a+s.words,0),"all students")}${kpi("Need attention",att.length,`no games in ${inactiveDays()}+ days`)}</div>
       ${att.length?`<section class="pnote bad"><b>Needs attention:</b> ${att.map(s=>esc(s.k.name)).join(", ")}</section>`:""}
       <div class="psecthead"><h2>My students</h2>${list.length?`<button class="btn ghost" id="pAll">Message all my families</button>`:""}</div>
@@ -245,7 +246,7 @@ window.PORTAL=(()=>{
       const q=b.querySelector("#ppQ");q.addEventListener("input",()=>{const v=q.value.toLowerCase();b.querySelectorAll("tbody tr").forEach(tr=>tr.hidden=!tr.dataset.s.includes(v))});
       b.querySelectorAll("[data-name]").forEach(x=>x.addEventListener("click",async()=>{const p=cache.people[x.dataset.name];const box=modal(`<h2>Display name</h2><p class="tag">Shown to families and tutors in messages and reports.</p><label class="pfield">Name<input id="pnIn" maxlength="60" value="${esc(p.display_name||"")}"></label><div class="pbtns"><button class="btn" id="pnGo">Save</button><button class="btn ghost" id="pnX">Cancel</button></div>`);
         box.querySelector("#pnX").addEventListener("click",closeModal);box.querySelector("#pnGo").addEventListener("click",async()=>{const v=box.querySelector("#pnIn").value.trim();const {error}=await sb().from("profiles").update({display_name:v||null}).eq("id",p.id);if(error){toast(error.message);return}closeModal();render(true)})}))});
-    return `<div class="pfilters"><label>Search<input id="ppQ" placeholder="Name or email"></label><p class="tag">Everyone signs up as a parent. Change a role here. A new tutor gets a code to share with families.</p></div>
+    return invitesPanel()+`<div class="pfilters"><label>Search<input id="ppQ" placeholder="Name or email"></label><p class="tag">Everyone signs up as a parent. Change a role here. A new tutor gets a code to share with families.</p></div>
       <div class="ptable scroll"><table class="stack"><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Children</th><th>Students</th><th>Tutor code</th><th>Joined</th><th>Last seen</th></tr></thead><tbody>${people.map(p=>`<tr data-s="${esc((pname(p)+" "+(p.email||"")).toLowerCase())}"><td><button class="linkbtn" data-name="${esc(p.id)}">${esc(pname(p))}</button></td><td>${esc(p.email||"")}</td><td><select data-role="${esc(p.id)}" ${p.id===me.id?"disabled title=\"You can't change your own role\"":""}>${["parent","tutor","admin"].map(r=>`<option value="${r}" ${p.role===r?"selected":""}>${roleName(r)}</option>`).join("")}</select></td><td>${kidsOf(p.id)}</td><td>${p.role==="tutor"?studentsOf(p.id):""}</td><td>${esc(p.tutor_code||"")}</td><td>${esc(p.created_at?new Date(p.created_at).toLocaleDateString():"")}</td><td>${esc(ago(p.last_seen_at))}</td></tr>`).join("")}</tbody></table></div>`}
   function messagesTab(){
     const people=Object.values(cache.people),isAdmin=view==="admin";
@@ -288,6 +289,41 @@ window.PORTAL=(()=>{
         <dt>Location data</dt><dd>Only each device's time zone is stored. No IP addresses or GPS.</dd>
         <dt>Children's data</dt><dd>A nickname, a hero and game progress. Parents can delete a child at any time.</dd>
         <dt>Email sign-in</dt><dd>Managed in Supabase under Authentication. Set up your own email sender (SMTP) before launch.</dd></dl></section></div>`}
+
+  // ---------- invites ----------
+  const inviteLink=code=>`${location.origin}${location.pathname}?invite=${encodeURIComponent(code)}`;
+  function inviteMail(inv){const role=inv.role==="admin"?"an admin":inv.role==="tutor"?"a tutor":"a parent";
+    const sub="You're invited to Magic of Reading",body=`Hi${inv.name?" "+inv.name:""},\n\nYou're invited to join Magic of Reading as ${role}${inv.role==="parent"&&view==="tutor"?`. I'm your child's tutor, and this link connects your children to me so I can follow their progress`:""}.\n\nCreate your account with this link:\n${inviteLink(inv.code)}\n\nThe link works for 30 days.`;
+    return `mailto:${encodeURIComponent(inv.email||"")}?subject=${encodeURIComponent(sub)}&body=${encodeURIComponent(body)}`}
+  function inviteForm({tutorMode=false}={}){
+    const box=modal(`<h2>${tutorMode?"Invite a family":"Invite someone"}</h2><p class="tag">${tutorMode?"They create an account with your link, and the children they add are connected to you.":"They create an account with the link and get the role you choose. Nothing is sent until you copy or email the link."}</p>
+      <label class="pfield">Name <small>(optional)</small><input id="ivName" maxlength="60" autocomplete="off"></label>
+      <label class="pfield">Email <small>(optional: only this address can use the invite)</small><input id="ivEmail" type="email" maxlength="200" autocomplete="off"></label>
+      ${tutorMode?"":`<label class="pfield">Role<select id="ivRole"><option value="parent">Parent</option><option value="tutor" selected>Tutor</option><option value="admin">Admin</option></select></label>`}
+      <p class="acctMsg" id="ivMsg"></p><div class="pbtns"><button class="btn" id="ivGo">Create invite link</button><button class="btn ghost" id="ivX">Cancel</button></div>`);
+    box.querySelector("#ivX").addEventListener("click",closeModal);setTimeout(()=>box.querySelector("#ivName").focus(),50);
+    box.querySelector("#ivGo").addEventListener("click",async e=>{const email=box.querySelector("#ivEmail").value.trim(),name=box.querySelector("#ivName").value.trim(),out=box.querySelector("#ivMsg");
+      if(email&&!/^\S+@\S+\.\S+$/.test(email)){out.textContent="Check the email address.";return}
+      const row={role:tutorMode?"parent":box.querySelector("#ivRole").value,email:email||null,name:name||null};if(tutorMode)row.tutor_id=me.id;
+      e.target.disabled=true;out.textContent="Creating…";
+      const {data,error}=await sb().from("invites").insert(row).select().single();
+      if(error){e.target.disabled=false;out.textContent=/invites/.test(error.message)?"Invites need the database update. Run supabase/invites.sql in Supabase first.":"Could not create the invite: "+error.message;return}
+      if(cache&&cache.invites)cache.invites.unshift(data);showInvite(data)})}
+  function showInvite(inv){const link=inviteLink(inv.code);
+    const box=modal(`<h2>Invite ready</h2><p class="tag">Send this link to ${esc(inv.name||inv.email||"them")}. It works once, for 30 days${inv.email?`, and only for ${esc(inv.email)}`:""}.</p>
+      <div class="pvlink"><input id="ivLink" readonly value="${esc(link)}"><button class="btn" id="ivCopy">Copy link</button></div>
+      <div class="pbtns"><a class="btn ghost" id="ivMail" href="${esc(inviteMail(inv))}">Email it from my email app</a><button class="btn ghost" id="ivDone">Done</button></div>`);
+    box.querySelector("#ivLink").addEventListener("focus",e=>e.target.select());
+    box.querySelector("#ivCopy").addEventListener("click",()=>{const i=box.querySelector("#ivLink");i.select();(navigator.clipboard?navigator.clipboard.writeText(link):Promise.reject()).then(()=>toast("Link copied."),()=>{try{document.execCommand("copy");toast("Link copied.")}catch(e){}})});
+    box.querySelector("#ivDone").addEventListener("click",()=>{closeModal();if(tab==="people"||tab==="main")render()})}
+  function invitesPanel(){const list=cache.invites||[];if(cache.invites===null)return `<section class="ppanel"><h2>Invites</h2><p class="tag">Invites need the database update: run <b>supabase/invites.sql</b> in the Supabase SQL Editor.</p></section>`;
+    later(b=>{b.querySelector("#pInvite").addEventListener("click",()=>inviteForm());
+      b.querySelectorAll("[data-ivcopy]").forEach(x=>x.addEventListener("click",()=>showInvite(list.find(i=>i.code===x.dataset.ivcopy))));
+      b.querySelectorAll("[data-ivdel]").forEach(x=>x.addEventListener("click",async()=>{if(!x.classList.contains("armed")){x.classList.add("armed");x.textContent="Tap again to cancel";return}
+        const {error}=await sb().from("invites").delete().eq("code",x.dataset.ivdel);if(error){toast(error.message);return}cache.invites=list.filter(i=>i.code!==x.dataset.ivdel);render()}))});
+    const st=i=>i.used_by?`<span class="pstatus good">Joined${cache.people[i.used_by]?" as "+esc(pname(cache.people[i.used_by])):""}</span>`:new Date(i.expires_at)<new Date()?`<span class="pstatus bad">Expired</span>`:`<span class="pstatus warn">Waiting</span>`;
+    return `<section class="ppanel"><div class="psecthead"><div><h2>Invites</h2><p class="tag">Invite tutors, parents or other admins. They get the role when they sign up with the link.</p></div><button class="btn" id="pInvite">+ Invite someone</button></div>
+      ${list.length?`<div class="ptable scroll"><table class="stack"><thead><tr><th>Invited</th><th>Role</th><th>From</th><th>Status</th><th>Sent</th><th></th></tr></thead><tbody>${list.slice(0,60).map(i=>`<tr><td><b>${esc(i.name||i.email||"Anyone with the link")}</b>${i.name&&i.email?`<br><small class="tag">${esc(i.email)}</small>`:""}</td><td>${esc(roleName(i.role))}${i.tutor_id&&cache.people[i.tutor_id]?` <small class="tag">for ${esc(pname(cache.people[i.tutor_id]))}</small>`:""}</td><td>${esc(pname(cache.people[i.created_by]))}</td><td>${st(i)}</td><td data-l="Sent">${esc(ago(i.created_at))}</td><td>${!i.used_by&&new Date(i.expires_at)>new Date()?`<button class="linkbtn" data-ivcopy="${esc(i.code)}">Link</button> <button class="linkbtn" data-ivdel="${esc(i.code)}">Cancel</button>`:""}</td></tr>`).join("")}</tbody></table></div>`:`<p class="tag">No invites yet.</p>`}</section>`}
 
   // ---------- device preview: the real app inside a phone or tablet frame ----------
   const DEVICES=[["iphone","iPhone 15",393,852,"phone"],["iphonese","iPhone SE",375,667,"phonehome"],["android","Android phone",412,915,"phone"],["ipadmini","iPad mini",744,1133,"tablet"],["ipad","iPad",820,1180,"tablet"],["ipadpro","iPad Pro 13\"",1032,1376,"tablet"]];
@@ -371,7 +407,7 @@ window.PORTAL=(()=>{
   return {
     loadSettings,
     async onSignIn(profile,{interactive,resumingKid}={}){me=profile;cache=null;if(!me)return;try{await fetchUnread()}catch(e){}if(unreadList.length&&!resumingKid)inbox();if(!$("#landing").hidden)C().paintLanding()},
-    unread:()=>unreadList.length,inbox,open,
+    unread:()=>unreadList.length,inbox,open,toast,
     reset(){me=null;unreadList=[];cache=null;view="";closeModal()}
   };
 })();
