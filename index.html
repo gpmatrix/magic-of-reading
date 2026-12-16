@@ -969,6 +969,25 @@ const ALL=[...GAMES,...NEW_GAMES];
 // Phonics data
 const SOUND={a:"a",e:"eh",i:"ih",o:"awe",u:"uh",b:"buh",c:"kuh",d:"duh",f:"fff",g:"guh",h:"huh",j:"juh",k:"kuh",l:"lll",m:"mmm",n:"nnn",p:"puh",r:"rrr",s:"sss",t:"tuh",v:"vvv",w:"wuh",y:"yuh",z:"zzz",x:"ks",q:"kwuh"};
 const snd=L=>SOUND[L.toLowerCase()]||L;
+// Recorded letter sounds (audio/alphabet.m4a: for each letter A–Z, its name and then its sound).
+// sayLetter("b") plays the recorded /b/; it falls back to the device voice until the file has loaded.
+const LETTER_AUDIO=(()=>{
+  const SND={a:[1.8,2.36],b:[3.74,4.1],c:[5.48,5.8],d:[7.32,7.66],e:[9.5,9.9],f:[11.66,12.22],g:[13.8,14.16],h:[15.68,16.1],i:[17.96,18.36],j:[20.1,20.5],k:[22.16,22.5],l:[24.22,24.92],m:[26.5,27.24],n:[28.76,29.5],o:[30.96,31.82],p:[33.08,33.48],q:[35.06,35.52],r:[37.16,38.02],s:[39.16,40.02],t:[41.38,41.7],u:[43.46,44.22],v:[45.62,46.44],w:[47.88,48.74],x:[50.02,50.76],y:[52.06,52.78],z:[54.2,55.04]};
+  const NAME={a:[1,1.54],b:[2.86,3.36],c:[4.6,5.24],d:[6.48,7],e:[8.44,8.98],f:[10.72,11.42],g:[12.8,13.42],h:[14.78,15.44],i:[16.8,17.48],j:[19.04,19.68],k:[21.2,21.84],l:[23.18,23.86],m:[25.46,26.08],n:[27.6,28.22],o:[29.9,30.52],p:[31.9,32.7],q:[34.04,34.76],r:[36.26,36.96],s:[38.28,38.9],t:[40.38,40.98],u:[42.38,43.08],v:[44.54,45.14],w:[46.74,47.56],x:[49.1,49.74],y:[51.12,51.76],z:[53.08,53.7]};
+  let ctx=null,buf=null,loading=null,src=null;
+  function load(){if(loading)return loading;const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return loading=Promise.resolve(null);
+    ctx=new AC();loading=fetch("audio/alphabet.m4a").then(r=>{if(!r.ok)throw 0;return r.arrayBuffer()}).then(a=>new Promise((ok,no)=>ctx.decodeAudioData(a,ok,no))).then(b=>buf=b).catch(()=>null);return loading}
+  function play(t){if(!buf||!t)return false;try{if(ctx.state==="suspended")ctx.resume();try{speechSynthesis.cancel()}catch(e){}
+    if(src)try{src.stop()}catch(e){}
+    const s=ctx.createBufferSource(),g=ctx.createGain(),now=ctx.currentTime,len=t[1]-t[0];s.buffer=buf;s.connect(g);g.connect(ctx.destination);
+    g.gain.setValueAtTime(0,now);g.gain.linearRampToValueAtTime(1,now+.015);g.gain.setValueAtTime(1,now+len-.03);g.gain.linearRampToValueAtTime(0,now+len);
+    s.start(now,t[0],len);src=s;return true}catch(e){return false}}
+  // start loading after the first tap anywhere (browsers only allow sound after a tap)
+  addEventListener("pointerdown",()=>{load();if(ctx&&ctx.state==="suspended")ctx.resume()},{capture:true});
+  addEventListener("load",()=>setTimeout(load,1200));
+  return {load,sound:L=>play(SND[L]),name:L=>play(NAME[L]),ready:()=>!!buf};
+})();
+function sayLetter(x){const L=String(x||"").toLowerCase();if(/^[a-z]$/.test(L)&&LETTER_AUDIO.sound(L))return;LETTER_AUDIO.load();sayLetter(x)}
 const CVC=["cat","dog","sun","pig","bed","top","bug","hen","map","fin","cup","jog","wet","lip","rug","hat","pen","fox","nut","sit","van","leg","mud","box","jam","kid","pot","web","yak","zip","tub","man"];
 const FAMILIES=[{rime:"at",ok:"chmbrsp",bad:"zkvj"},{rime:"an",ok:"cfmprtv",bad:"gkzs"},{rime:"og",ok:"dfhjl",bad:"kmpz"},{rime:"ig",ok:"bdfjpw",bad:"ckmv"},{rime:"ug",ok:"bhjmrt",bad:"dfkz"},{rime:"en",ok:"dhmpt",bad:"bfgz"},{rime:"op",ok:"chmpt",bad:"bdfj"},{rime:"it",ok:"bfhkps",bad:"dgjn"}];
 const SYLL=["rab|bit","sun|set","nap|kin","pic|nic","bas|ket","pup|pet","mag|net","hap|py","kit|ten","but|ter","in|sect","cac|tus","win|dow","pen|cil","mon|key","gar|den"];
@@ -1491,7 +1510,7 @@ RUN.ships=function(box,score){
   }
   foeEl.addEventListener("click",e=>{if(phase!=="battle"||busy)return;const d=e.target.closest(".cell");if(!d||d.disabled)return;const r=+d.dataset.r,c=+d.dataset.c;
     myShots[r][c]=1;shots++;last.f=r+"_"+c;last.m="";const g=foeGrid[r][c];
-    if(g){foeShips[g.w].hits++;myHits++;speak(SOUND[g.ch.toLowerCase()]||g.ch);
+    if(g){foeShips[g.w].hits++;myHits++;sayLetter(g.ch);
       if(foeShips[g.w].hits===g.w.length){setMsg(box,`You sank "${g.w}"! Read it out loud.`,"good");setTimeout(()=>speak(g.w),600)}else setMsg(box,`Hit! The letter ${g.ch}. Which word could it be?`,"good")}
     else{setMsg(box,"Splash. Nothing there.","");}
     drawAll();
@@ -1760,13 +1779,14 @@ RUN.living=function(box,score){
     <div class="prompt" style="justify-content:center"><button class="btn ghost" id="prev">‹ Back</button><button class="speak" id="hear">🔊</button><button class="btn" id="next">Next card ›</button></div><div class="msg" id="m"></div>`;
   const cv=$("#lcv",box),k=cv.getContext("2d"),lw=$("#lw",box),ll=$("#ll",box),ls=$("#ls",box),lc=$("#lc",box),li=$("#li",box),lf=$("#lf",box),lcap=$("#lcap",box);
   const letterOf=w=>LIVE[w].front||w[0];const letterSound=w=>LIVE[w].letterSound||SOUND[letterOf(w)]||letterOf(w);
+  const sayCard=w=>{const ls=LIVE[w].letterSound,L=ls?Object.keys(SOUND).find(k=>SOUND[k]===ls)||letterOf(w):letterOf(w);sayLetter(L)};
   function show(){cancelAnimationFrame(anim);flipped=false;const w=deck[i],L=letterOf(w);li.classList.remove("flipped");ll.textContent=L;ls.textContent=LIVE[w].sub||"";lw.textContent=w;lcap.hidden=!LIVE[w].caption;lcap.textContent=LIVE[w].caption||"";
     lf.style.background=`linear-gradient(160deg,${LIVE[w].bg[0]},${LIVE[w].bg[1]})`;score.textContent=`${i+1}/${deck.length}`;
-    k.fillStyle=LIVE[w].bg[1];k.fillRect(0,0,800,440);speak(letterSound(w))}
+    k.fillStyle=LIVE[w].bg[1];k.fillRect(0,0,800,440);sayCard(w)}
   function play(){if(flipped)return;flipped=true;seen++;li.classList.add("flipped");const w=deck[i];
     setTimeout(()=>{start=performance.now();speak(w);setTimeout(()=>speak(LIVE[w].sound),900);const loop=now=>{LIVE[w].draw(k,now-start,800,440);anim=requestAnimationFrame(loop)};anim=requestAnimationFrame(loop)},350)}
   lc.addEventListener("click",play);
-  $("#hear",box).addEventListener("click",()=>speak(flipped?(LIVE[deck[i]].caption||deck[i]):letterSound(deck[i])));
+  $("#hear",box).addEventListener("click",()=>flipped?speak(LIVE[deck[i]].caption||deck[i]):sayCard(deck[i]));
   $("#next",box).addEventListener("click",()=>{if(i<deck.length-1){i++;show()}else{cancelAnimationFrame(anim);finish(box,"living",seen>=deck.length?3:seen>=deck.length/2?2:1,`You read ${deck.length} living words!`,()=>open("living"))}});
   $("#prev",box).addEventListener("click",()=>{if(i>0){i--;show()}});
   sessionWords.push(...deck);show();
@@ -1857,8 +1877,8 @@ RUN.trail=function(box,score){
     $("#tb",box).innerHTML=`<div class="trailq">Which trail spells <b>${typed}<span class="blank">_</span></b>?</div><div class="choices">${options.map((o,i)=>`<button class="choice trailc">${["⬉","➡","⬊"][i]} ${o}</button>`).join("")}</div>`;
     box.querySelectorAll(".trailc").forEach(b=>b.addEventListener("click",()=>{
       const ch=b.textContent.trim().slice(-1);
-      if(ch!==need){misses++;b.classList.add("shake");setMsg(box,`That trail has "${ch}". Try another path.`,"bad");speak(SOUND[ch]||ch);setTimeout(()=>b.classList.remove("shake"),400);return}
-      typed+=ch;kyle.tx=stops[typed.length-1]+58;speak(SOUND[ch]||ch);setMsg(box,typed,"good");
+      if(ch!==need){misses++;b.classList.add("shake");setMsg(box,`That trail has "${ch}". Try another path.`,"bad");sayLetter(ch);setTimeout(()=>b.classList.remove("shake"),400);return}
+      typed+=ch;kyle.tx=stops[typed.length-1]+58;sayLetter(ch);setMsg(box,typed,"good");
       if(typed===word){solved++;score.textContent=`${solved}/${rounds.length}`;$("#tb",box).innerHTML=`<div class="trailq">Kyle spelled <b>${word}</b>!</div>`;setTimeout(()=>speak(word),400);ri++;setTimeout(nextRound,1800)}
       else showOptions();
     }));
@@ -1885,17 +1905,17 @@ RUN.arch=function(box,score){
       sl.dataset.x=cx+Ri*Math.cos(th);sl.dataset.y=cy-Ri*Math.sin(th)});
   }
   const ro=new ResizeObserver(layout);ro.observe(arch);layout();
-  $("#sayabc",box).addEventListener("click",()=>AZ.forEach((L,i)=>setTimeout(()=>speak(snd(L)),i*650)));
+  $("#sayabc",box).addEventListener("click",()=>AZ.forEach((L,i)=>setTimeout(()=>sayLetter(L),i*650)));
   function place(tile,slot){
-    if(slot.dataset.l!==tile.dataset.l){misses++;slot.classList.add("shake");setMsg(box,`That is big ${slot.dataset.l}. Find big ${tile.dataset.l}.`,"bad");speak(snd(tile.dataset.l));setTimeout(()=>slot.classList.remove("shake"),400);return false}
-    slot.textContent=tile.dataset.l.toLowerCase();slot.classList.add("filled","pop");tile.remove();placed++;speak(snd(tile.dataset.l));
+    if(slot.dataset.l!==tile.dataset.l){misses++;slot.classList.add("shake");setMsg(box,`That is big ${slot.dataset.l}. Find big ${tile.dataset.l}.`,"bad");sayLetter(tile.dataset.l);setTimeout(()=>slot.classList.remove("shake"),400);return false}
+    slot.textContent=tile.dataset.l.toLowerCase();slot.classList.add("filled","pop");tile.remove();placed++;sayLetter(tile.dataset.l);
     score.textContent=`${placed}/26`;setMsg(box,`${tile.dataset.l} ${tile.dataset.l.toLowerCase()} says /${snd(tile.dataset.l)}/`,"good");
     if(placed===26)setTimeout(()=>finish(box,"arch",misses<=2?3:misses<=6?2:1,"The whole alphabet is matched!",()=>open("arch")),800);
     return true;
   }
   // tap-to-select
   arch.addEventListener("click",e=>{const t=e.target.closest(".ltile"),s=e.target.closest(".lslot");
-    if(t&&!drag){arch.querySelectorAll(".ltile").forEach(x=>x.classList.remove("sel"));selected=t;t.classList.add("sel");speak(snd(t.dataset.l));return}
+    if(t&&!drag){arch.querySelectorAll(".ltile").forEach(x=>x.classList.remove("sel"));selected=t;t.classList.add("sel");sayLetter(t.dataset.l);return}
     if(s&&selected&&!s.classList.contains("filled")){if(place(selected,s))selected=null}});
   // pointer drag
   arch.addEventListener("pointerdown",e=>{const t=e.target.closest(".ltile");if(!t)return;
@@ -1927,14 +1947,14 @@ RUN.blend=function(box,score){
       <div class="sounds">${chars.map(c=>`<button class="sound" data-c="${c}">/${c}/</button>`).join("")}</div>
       <div class="slots">${chars.map(()=>`<span class="slot"></span>`).join("")}</div>
       <div class="letters">${letters.map((l,k)=>`<button class="letter" data-k="${k}" style="background:${COLORS[k%COLORS.length]}">${l.ch}</button>`).join("")}</div><div class="msg" id="m"></div>`;
-    const sayAll=()=>{chars.forEach((c,i)=>setTimeout(()=>speak(SOUND[c]||c),i*650))};
+    const sayAll=()=>{chars.forEach((c,i)=>setTimeout(()=>sayLetter(c),i*650))};
     sayAll();$("#hear",box).addEventListener("click",sayAll);
-    box.querySelectorAll(".sound").forEach(b=>b.addEventListener("click",()=>speak(SOUND[b.dataset.c]||b.dataset.c)));
+    box.querySelectorAll(".sound").forEach(b=>b.addEventListener("click",()=>sayLetter(b.dataset.c)));
     const slots=box.querySelectorAll(".slot");
     box.querySelectorAll(".letter").forEach(b=>b.addEventListener("click",()=>{
       const ch=letters[b.dataset.k].ch;
       if(w[typed.length]!==ch){b.classList.add("shake");setTimeout(()=>b.classList.remove("shake"),400);setMsg(box,"Listen for the next sound.","bad");return}
-      typed+=ch;b.classList.add("used");slots[typed.length-1].textContent=ch;slots[typed.length-1].classList.add("filled");speak(SOUND[ch]||ch);
+      typed+=ch;b.classList.add("used");slots[typed.length-1].textContent=ch;slots[typed.length-1].classList.add("filled");sayLetter(ch);
       if(typed===w){correct++;score.textContent=`${correct}/${words.length}`;setMsg(box,`Blend it: ${w}!`,"good");setTimeout(()=>speak(w),500);round++;setTimeout(next,1500)}
     }));
   }
