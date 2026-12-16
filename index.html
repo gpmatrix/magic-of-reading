@@ -757,8 +757,50 @@ body{background:var(--bg) linear-gradient(170deg,var(--sky1) 0%,var(--sky2) 55%,
   @keyframes heroBob{50%{transform:translateY(-58%)}}
   .qland.here .qnum{opacity:1}.qland.here{padding-right:66px}.qcs{width:36px;margin:0;position:absolute;left:12px;top:50%;transform:translateY(-50%)}}
 @media (prefers-reduced-motion: reduce){.qland.here,.qme{animation:none}}
+/* accounts: sign in, who's playing */
+.acctline{display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap;font-size:.95rem;color:var(--muted)}
+.acctline b{color:var(--fg)}
+.linkbtn{color:var(--brand);font-weight:600;text-decoration:underline;text-underline-offset:3px;padding:8px 4px;min-height:44px}
+.panel{justify-content:flex-start;padding-top:36px;max-width:560px;gap:16px}
+.panel h2{font-size:clamp(1.7rem,6vw,2.2rem);color:var(--brand-deep)}
+.panel .small{font-size:.88rem}
+.acctTabs{display:flex;gap:6px;background:var(--brand-soft);padding:5px;border-radius:999px}
+.acctTabs button{padding:10px 18px;border-radius:999px;font-family:var(--display);font-weight:600;color:var(--brand-deep);min-height:44px}
+.acctTabs button.on{background:var(--paper);box-shadow:0 2px 6px rgba(0,0,0,.12)}
+.acctForm,.kidadd{display:flex;flex-direction:column;gap:12px;width:100%;max-width:380px;text-align:left;background:var(--paper);padding:18px;border-radius:22px;box-shadow:var(--shadow)}
+.acctForm label,.kidadd label{display:flex;flex-direction:column;gap:5px;font-weight:600;font-size:.95rem}
+.acctForm input[type=email],.acctForm input[type=password],.kidadd input:not([type=checkbox]){font:inherit;font-size:16px;padding:12px 14px;border-radius:14px;border:2px solid var(--line);background:var(--bg);color:var(--fg);min-height:48px}
+.acctForm input:focus-visible,.kidadd input:focus-visible{outline:3px solid var(--orange);outline-offset:1px}
+.acctForm small{font-weight:400;color:var(--muted)}
+.acctForm .btn,.kidadd .btn{min-height:48px}
+.acctMsg{margin:0;min-height:1.4em;font-size:.95rem;color:var(--brand-deep)}
+.kidgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:14px;width:100%}
+.kidcard{display:flex;flex-direction:column;gap:6px}
+.kidpick{display:flex;flex-direction:column;align-items:center;gap:4px;padding:14px 10px;border-radius:22px;background:var(--paper);box-shadow:var(--shadow);border:3px solid var(--line);font-family:var(--display);transition:transform .15s var(--pop),border-color .15s;min-height:160px;justify-content:center}
+.kidpick:hover{transform:translateY(-4px);border-color:var(--brand)}
+.kidcard.on .kidpick{border-color:var(--orange)}
+.kidpick svg{width:76px;height:auto}
+.kidpick b{font-size:1.15rem;color:var(--fg);overflow-wrap:anywhere}
+.kidpick small{color:var(--muted);font-weight:600}
+.kidcard.add .kidpick{border-style:dashed;background:transparent;box-shadow:none}
+.kidpick .plus{width:60px;height:60px;border-radius:50%;display:grid;place-items:center;background:var(--brand);color:#fff;font-size:2.2rem;line-height:1}
+.kiddel{padding:8px;border-radius:12px;background:#fde4e2;color:#a3261e;font-weight:600;font-size:.85rem;min-height:40px}
+.kiddel.armed{background:#d8433a;color:#fff}
+.kidadd h3{font-size:1.3rem;color:var(--brand-deep)}
+.kidavatars{display:flex;gap:8px}
+.kidav{flex:1;display:flex;flex-direction:column;align-items:center;padding:8px 4px;border-radius:16px;border:3px solid var(--line);background:var(--bg);font-family:var(--display);font-weight:600;font-size:.9rem}
+.kidav svg{width:56px;height:auto}
+.kidav.on{border-color:var(--orange);background:var(--paper)}
+.kidimport{flex-direction:row!important;align-items:center;gap:10px!important;font-weight:500!important}
+.kidimport input{width:22px;height:22px;flex:none}
+.kidaddbtns,.kidfoot{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+.whochip{display:inline-flex;align-items:center;gap:6px;padding:4px 12px 4px 4px;border-radius:999px;background:var(--paper);border:2px solid var(--orange);font-family:var(--display);font-weight:600;color:var(--fg);max-width:180px}
+.whochip svg{width:30px;height:30px;flex:none}
+.whochip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.whochip.offline{border-style:dashed;border-color:var(--muted)}
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js"></script>
 
 <div class="ambient" id="ambient" aria-hidden="true"></div>
 <section class="landing" id="landing">
@@ -771,6 +813,38 @@ body{background:var(--bg) linear-gradient(170deg,var(--sky1) 0%,var(--sky2) 55%,
     <a class="menubtn" id="goWebsite" href="https://www.dyslexiacenterofutah.org" target="_blank" rel="noopener"><svg viewBox="0 0 34 34" aria-hidden="true"><circle cx="17" cy="17" r="14" fill="#fff"/><g stroke="#3fae4a" stroke-width="2" fill="none"><ellipse cx="17" cy="17" rx="6" ry="14"/><path d="M3 17h28M5.500 10h23M5.500 24h23"/></g></svg>Website</a>
     <button class="menubtn" id="goCerts"><svg viewBox="0 0 34 34" aria-hidden="true"><path d="M10 18l-4 14 6-3 3 5 2-10zM24 18l4 14-6-3-3 5-2-10z" fill="#fff" opacity=".8"/><circle cx="17" cy="13" r="11" fill="#fff"/><path d="M17 6l2.200 4.500 4.900.7-3.600 3.400.9 4.900L17 17.200l-4.400 2.300.9-4.900-3.600-3.400 4.900-.7z" fill="#f28a1c"/></svg>Certifications</button>
   </nav>
+  <div class="acctline" id="acctLine"></div>
+</section>
+
+<section class="landing panel" id="account" hidden>
+  <h2 id="acctTitle">Parent &amp; teacher sign in</h2>
+  <p class="tag" id="acctLead">Sign in to save each child's stars and quest progress, so they can pick up on any device.</p>
+  <div class="acctTabs" role="tablist"><button class="on" data-mode="in" role="tab">Sign in</button><button data-mode="up" role="tab">Create account</button></div>
+  <form class="acctForm" id="acctForm" novalidate>
+    <label id="emailRow">Email<input type="email" id="acctEmail" autocomplete="email" required></label>
+    <label id="passRow">Password<input type="password" id="acctPass" autocomplete="current-password" minlength="8" required><small id="passHint" hidden>At least 8 characters.</small></label>
+    <button class="btn" id="acctGo" type="submit">Sign in</button>
+    <p class="acctMsg" id="acctMsg" role="status"></p>
+  </form>
+  <button class="linkbtn" id="acctForgot" type="button">Forgot your password?</button>
+  <p class="tag small">Children never need an email or password. You add them by first name or nickname after signing in.</p>
+  <button class="btn ghost" id="acctBack" type="button">‹ Home</button>
+</section>
+
+<section class="landing panel kidscreen" id="kids" hidden>
+  <h2>Who's playing?</h2>
+  <p class="tag">Tap your name to keep playing where you left off.</p>
+  <div class="kidgrid" id="kidGrid"></div>
+  <form class="kidadd" id="kidAdd" hidden novalidate>
+    <h3>Add a child</h3>
+    <label>First name or nickname<input id="kidName" maxlength="30" autocomplete="off" required></label>
+    <div class="kidavatars" id="kidAvatars" role="radiogroup" aria-label="Choose a hero"></div>
+    <label class="kidimport" id="kidImportRow" hidden><input type="checkbox" id="kidImport" checked> Start with the stars and quest progress already on this device</label>
+    <div class="kidaddbtns"><button class="btn" type="submit">Add</button><button class="btn ghost" type="button" id="kidCancel">Cancel</button></div>
+    <p class="acctMsg" id="kidMsg" role="status"></p>
+  </form>
+  <div class="kidfoot"><button class="btn ghost" id="kidManage" type="button">Manage children</button><button class="btn ghost" id="kidHome" type="button">‹ Home</button></div>
+  <p class="tag small" id="kidWho"></p>
 </section>
 
 <section class="landing certs" id="certs" hidden>
@@ -802,6 +876,7 @@ body{background:var(--bg) linear-gradient(170deg,var(--sky1) 0%,var(--sky2) 55%,
       <option value="g1">First Grade</option>
       <option value="g2">Second Grade</option>
     </select>
+    <button class="whochip" id="whoChip" hidden></button>
     <span class="pill" id="totalStars">★ 0 stars</span>
     <label class="toggle" for="focusToggle"><input type="checkbox" id="focusToggle"><span class="track"><span class="knob"></span></span>Focus set</label>
     <button class="soundbtn" id="soundBtn" style="margin-left:auto" aria-label="Sound effects">♫</button>
@@ -1027,7 +1102,7 @@ const level=()=>$("#level").value;
 const pool=()=>WORDS[level()];
 function speak(t){try{const u=new SpeechSynthesisUtterance(t);u.rate=.85;speechSynthesis.cancel();speechSynthesis.speak(u)}catch(e){}}
 let stars={};try{stars=JSON.parse(localStorage.getItem("mor_stars")||"{}")}catch(e){}
-function award(id,n){stars[id]=Math.max(stars[id]||0,n);try{localStorage.setItem("mor_stars",JSON.stringify(stars))}catch(e){}updateStars()}
+function award(id,n){stars[id]=Math.max(stars[id]||0,n);try{localStorage.setItem("mor_stars",JSON.stringify(stars))}catch(e){}updateStars();if(window.CLOUD)CLOUD.queue()}
 function updateStars(){const t=Object.values(stars).reduce((a,b)=>a+b,0);$("#totalStars").textContent=`★ ${t} star${t===1?"":"s"}`}
 const starStr=n=>"★".repeat(n)+"☆".repeat(3-n);
 let cleanup=null;
@@ -1038,7 +1113,7 @@ let current=null;
 // ---------- Hub ----------
 // progress: plays by date, mastered words
 let prog={plays:{},words:{},badges:[]};try{prog=Object.assign(prog,JSON.parse(localStorage.getItem("mor_prog")||"{}"))}catch(e){}
-function saveProg(){try{localStorage.setItem("mor_prog",JSON.stringify(prog))}catch(e){}}
+function saveProg(){try{localStorage.setItem("mor_prog",JSON.stringify(prog))}catch(e){}if(window.CLOUD)CLOUD.queue()}
 const today=()=>new Date().toISOString().slice(0,10);
 let sessionWords=[];
 function tile(g){return `<button class="tile" data-id="${g.id}" style="--c:${gcol(g)}">
@@ -1087,7 +1162,7 @@ function wireQuestPanel(root){
 }
 // Remember where each child was (screen, game, word list) so they come back to the same place next time.
 let screenNow="landing";
-function savePlace(){try{localStorage.setItem("mor_place",JSON.stringify({s:screenNow,g:current,lv:level(),t:Date.now()}))}catch(e){}}
+function savePlace(){try{localStorage.setItem("mor_place",JSON.stringify({s:screenNow,g:current,lv:level(),t:Date.now()}))}catch(e){}if(window.CLOUD)CLOUD.queue()}
 function open(id){
   if(cleanup){cleanup();cleanup=null}
   current=id;sessionWords=[];BUDDY.reset();
@@ -2221,8 +2296,8 @@ const CERTS=[
   {name:"Fluent Reader",desc:"Reading fluency games",ids:NEW_GAMES.filter(g=>g.group==="Reading fluency").map(g=>g.id)}
 ];
 function showScreen(which){
-  $("#landing").hidden=which!=="landing";$("#certs").hidden=which!=="certs";$("#app").hidden=which!=="app";$("#journey").hidden=which!=="journey";if(which==="journey")renderJourney();
-  $("#wiz").hidden=which==="landing";
+  $("#landing").hidden=which!=="landing";$("#account").hidden=which!=="account";$("#kids").hidden=which!=="kids";if(which==="landing"&&window.CLOUD)CLOUD.paintLanding();$("#certs").hidden=which!=="certs";$("#app").hidden=which!=="app";$("#journey").hidden=which!=="journey";if(which==="journey")renderJourney();
+  $("#wiz").hidden=["landing","account","kids"].includes(which);
   if(which==="certs")renderCerts();
   if(which==="app"&&!current)home();
   screenNow=which;savePlace();
@@ -2549,14 +2624,142 @@ function openLandSheet(L){const l=LANDS[L],sh=$("#jsheet");jSheetLand=L;
 let fromJourney=false;
 
 updateStars();
-// Come back to the same place: word list, screen and game from last time.
-(()=>{let p=null;try{p=JSON.parse(localStorage.getItem("mor_place")||"null")}catch(e){}
+// ===== Saved place: come back to the same screen, game and word list =====
+function resumePlace(name){let p=null;try{p=JSON.parse(localStorage.getItem("mor_place")||"null")}catch(e){}
   if(p&&p.lv&&WORDS[p.lv])$("#level").value=p.lv;
-  if(!p||!["app","journey","certs"].includes(p.s)){showScreen("landing");return}
+  if(!p||!["app","journey","certs"].includes(p.s)){if(name){showScreen("app");setTimeout(()=>wizSay(`Hi ${name}! Pick a game, or tap a land on your quest.`,[["Let's go!",wizClose,""]]),600)}else showScreen("landing");return}
   const g=p.s==="app"&&p.g&&RUN[p.g]&&ALL.find(x=>x.id===p.g);
   showScreen(p.s);if(g)open(g.id);
   if(p.s!=="certs")setTimeout(()=>{const hero=HEROES[prog.hero];
-    wizSay(`Welcome back${hero?`, ${hero.short} is ready`:""}! ${g?`You were playing ${g.name}. Let's keep going!`:p.s==="journey"?"Here is your quest map, right where you left it.":"Pick up right where you left off."}`,[["Let's go!",wizClose,""],["Go to the home page",()=>{wizClose();if(cleanup){cleanup();cleanup=null}current=null;showScreen("landing")}]])},700)})();
+    wizSay(`Welcome back${name?`, ${name}`:hero?`, ${hero.short} is ready`:""}! ${g?`You were playing ${g.name}. Let's keep going!`:p.s==="journey"?"Here is your quest map, right where you left it.":"Pick up right where you left off."}`,[["Let's go!",wizClose,""],["Go to the home page",()=>{wizClose();if(cleanup){cleanup();cleanup=null}current=null;showScreen("landing")}]])},700)}
+
+// ===== Cloud saving with Supabase: an adult signs in, each child gets a profile, progress follows them to any device =====
+// The publishable (anon) key is meant to be in the page: row level security in supabase/schema.sql keeps each adult's children private.
+const SUPABASE_URL="";
+const SUPABASE_KEY="";
+const CLOUD=window.CLOUD=(()=>{
+  const on=!!(SUPABASE_URL&&SUPABASE_KEY&&window.supabase);
+  const sb=on?supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}}):null;
+  let user=null,kid=null,kids=[],timer=0,mode="in",manage=false,avatarPick="kyle",recovering=false;
+  const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  const L={get:(k,d)=>{try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set:(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}},del:k=>{try{localStorage.removeItem(k)}catch(e){}}};
+  const snapshot=()=>({stars,prog,place:L.get("mor_place",{})});
+  const hasProgress=s=>s&&(Object.keys(s.stars||{}).length||Object.keys((s.prog||{}).words||{}).length||Object.values((s.prog||{}).lands||{}).some(o=>Object.keys(o||{}).length));
+  // load a set of progress into the running app and the local cache
+  function applyState(s){
+    stars=Object.assign({},s.stars||{});
+    prog=Object.assign({plays:{},words:{},badges:[]},s.prog||{});
+    if(!prog.lands){prog.lands={f:{},p:{},s:{},r:{}};Object.keys(prog.words||{}).forEach(w=>{prog.lands.f[w]=1})}
+    LANDS.forEach(l=>{prog.lands[l.key]=prog.lands[l.key]||{}});
+    L.set("mor_stars",stars);L.set("mor_prog",prog);if(s.place&&Object.keys(s.place).length)L.set("mor_place",s.place);else L.del("mor_place");
+    updateStars();
+  }
+  // saving: every change is cached locally at once, then sent to Supabase a moment later
+  function queue(){if(!sb||!kid)return;L.set("mor_dirty",kid.id);clearTimeout(timer);timer=setTimeout(flush,1200)}
+  async function flush(){clearTimeout(timer);if(!sb||!kid||L.get("mor_dirty",null)!==kid.id)return;
+    const s=snapshot(),id=kid.id;
+    const {error}=await sb.from("kids").update({stars:s.stars,prog:s.prog,place:s.place}).eq("id",id);
+    if(!error&&kid&&kid.id===id){L.del("mor_dirty");Object.assign(kid,s)}
+    paintChip(!!error)}
+  addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden")flush()});
+  addEventListener("online",()=>flush());
+  // children
+  async function loadKids(){const {data,error}=await sb.from("kids").select("*").order("created_at");if(error)throw error;kids=data||[];return kids}
+  function chooseKid(k,resume=true){
+    if(!L.get("mor_kid",null)&&!L.get("mor_guest",null)){const g=snapshot();if(hasProgress(g))L.set("mor_guest",g)}  // keep this device's guest progress safe
+    const sameDevice=L.get("mor_kid",null)===k.id&&L.get("mor_dirty",null)===k.id;
+    kid=k;L.set("mor_kid",k.id);L.set("mor_kidname",k.name);
+    if(sameDevice)applyState(snapshot());else applyState({stars:k.stars,prog:k.prog,place:k.place});
+    if(!prog.hero&&k.avatar){prog.hero=k.avatar;L.set("mor_prog",prog)}
+    paintChip();if(sameDevice)flush();
+    if(current){if(cleanup){cleanup();cleanup=null}current=null}
+    if(resume)resumePlace(k.name);
+  }
+  function kidStars(k){return Object.values(k.stars||{}).reduce((a,b)=>a+b,0)}
+  function renderKids(){
+    const grid=$("#kidGrid");
+    grid.innerHTML=kids.map(k=>`<div class="kidcard ${kid&&kid.id===k.id?"on":""}"><button class="kidpick" data-id="${esc(k.id)}">${(HEROES[k.avatar]||HEROES.kyle).svg}<b>${esc(k.name)}</b><small>★ ${kidStars(k)}</small></button>${manage?`<button class="kiddel" data-id="${esc(k.id)}">Delete</button>`:""}</div>`).join("")
+      +`<div class="kidcard add"><button class="kidpick" id="kidNew"><span class="plus">+</span><b>Add a child</b></button></div>`;
+    grid.querySelectorAll(".kidpick[data-id]").forEach(b=>b.addEventListener("click",async()=>{const k=kids.find(x=>x.id===b.dataset.id);if(k){speak(k.name);await flush();chooseKid(k)}}));
+    grid.querySelectorAll(".kiddel").forEach(b=>b.addEventListener("click",async()=>{const k=kids.find(x=>x.id===b.dataset.id);if(!k)return;
+      if(!b.classList.contains("armed")){b.classList.add("armed");b.textContent=`Tap again to delete ${k.name} and all their progress`;return}
+      const {error}=await sb.from("kids").delete().eq("id",k.id);if(error){$("#kidMsg").textContent="Could not delete. Check your connection and try again.";return}
+      if(kid&&kid.id===k.id){kid=null;L.del("mor_kid");L.del("mor_dirty");applyState({})}
+      kids=kids.filter(x=>x.id!==k.id);renderKids()}));
+    $("#kidNew").addEventListener("click",openAdd);
+    $("#kidManage").textContent=manage?"Done":"Manage children";$("#kidManage").hidden=!kids.length;
+    $("#kidWho").textContent=user?`Signed in as ${user.email}. `:"";
+    if(user){const so=document.createElement("button");so.className="linkbtn";so.textContent="Sign out";so.addEventListener("click",signOut);$("#kidWho").appendChild(so)}
+    if(!kids.length)openAdd();
+  }
+  function openAdd(){const f=$("#kidAdd");f.hidden=false;$("#kidMsg").textContent="";$("#kidName").value="";avatarPick="kyle";
+    $("#kidAvatars").innerHTML=Object.entries(HEROES).map(([k,h])=>`<button type="button" class="kidav ${k===avatarPick?"on":""}" data-av="${k}" role="radio" aria-checked="${k===avatarPick}">${h.svg}<span>${h.short}</span></button>`).join("");
+    $("#kidAvatars").querySelectorAll(".kidav").forEach(b=>b.addEventListener("click",()=>{avatarPick=b.dataset.av;$("#kidAvatars").querySelectorAll(".kidav").forEach(x=>{x.classList.toggle("on",x===b);x.setAttribute("aria-checked",x===b)})}));
+    const guest=L.get("mor_kid",null)?L.get("mor_guest",null):snapshot();$("#kidImportRow").hidden=!(hasProgress(guest)&&!kids.length);
+    setTimeout(()=>$("#kidName").focus(),50)}
+  async function addKid(e){e.preventDefault();const name=$("#kidName").value.trim();if(!name){$("#kidMsg").textContent="Type a first name or nickname.";return}
+    const row={name,avatar:avatarPick};
+    if(!$("#kidImportRow").hidden&&$("#kidImport").checked){const g=L.get("mor_kid",null)?L.get("mor_guest",{}):snapshot();Object.assign(row,{stars:g.stars||{},prog:g.prog||{},place:g.place||{}})}
+    else row.prog={hero:avatarPick};
+    $("#kidMsg").textContent="Adding…";
+    const {data,error}=await sb.from("kids").insert(row).select().single();
+    if(error){$("#kidMsg").textContent=/40 children/.test(error.message)?"This account already has 40 children.":"Could not add. Check your connection and try again.";return}
+    if(row.stars)L.del("mor_guest");
+    kids.push(data);$("#kidAdd").hidden=true;FX.sparkle();renderKids()}
+  async function showKids(){if(!user){showScreen("account");return}showScreen("kids");manage=false;$("#kidAdd").hidden=true;$("#kidGrid").innerHTML=`<p class="tag">Loading…</p>`;
+    try{await loadKids();renderKids()}catch(e){$("#kidGrid").innerHTML=`<p class="tag">Could not reach the server. Check your connection, then try again.</p>`}}
+  // account
+  function setMode(m){mode=m;$("#account").querySelectorAll(".acctTabs button").forEach(b=>b.classList.toggle("on",b.dataset.mode===m));
+    const up=m==="up",reset=m==="reset",newpw=m==="newpw";
+    $(".acctTabs").hidden=reset||newpw;$("#emailRow").hidden=newpw;$("#passRow").hidden=reset;$("#acctForgot").hidden=m!=="in";$("#passHint").hidden=!(up||newpw);
+    $("#acctPass").autocomplete=up||newpw?"new-password":"current-password";
+    $("#acctTitle").textContent=newpw?"Choose a new password":reset?"Reset your password":up?"Create a parent or teacher account":"Parent & teacher sign in";
+    $("#acctGo").textContent=newpw?"Save new password":reset?"Email me a reset link":up?"Create account":"Sign in";$("#acctMsg").textContent=""}
+  async function submit(e){e.preventDefault();const email=$("#acctEmail").value.trim(),pw=$("#acctPass").value,msg=$("#acctMsg"),back=location.origin+location.pathname;
+    if(mode!=="newpw"&&!/^\S+@\S+\.\S+$/.test(email)){msg.textContent="Type your email address.";return}
+    if(mode!=="reset"&&pw.length<8){msg.textContent="Passwords need at least 8 characters.";return}
+    msg.textContent="One moment…";let r;
+    if(mode==="up"){r=await sb.auth.signUp({email,password:pw,options:{emailRedirectTo:back}});
+      if(!r.error&&!r.data.session){setMode("in");$("#acctMsg").textContent="Check your email for a link to confirm your account, then sign in here.";return}}
+    else if(mode==="in")r=await sb.auth.signInWithPassword({email,password:pw});
+    else if(mode==="reset"){r=await sb.auth.resetPasswordForEmail(email,{redirectTo:back});if(!r.error){msg.textContent="If that email has an account, a reset link is on its way.";return}}
+    else{r=await sb.auth.updateUser({password:pw});if(!r.error){recovering=false;msg.textContent="Password saved.";}}
+    if(r.error){msg.textContent=/Invalid login/i.test(r.error.message)?"That email and password don't match.":/not confirmed/i.test(r.error.message)?"Please confirm your email first. Check your inbox for the link.":r.error.message;return}
+    $("#acctPass").value="";user=(r.data&&r.data.user)||user;showKids()}
+  async function signOut(){await flush();await sb.auth.signOut();user=null;kid=null;L.del("mor_kid");L.del("mor_dirty");
+    applyState(L.get("mor_guest",{}));L.del("mor_guest");paintChip();showScreen("landing")}
+  // header chip and landing line
+  function paintChip(err){const c=$("#whoChip");c.hidden=!kid;if(!kid)return;c.innerHTML=`${(HEROES[(prog&&prog.hero)||kid.avatar]||HEROES.kyle).svg}<span>${esc(kid.name)}</span>`;c.classList.toggle("offline",!!err);c.title=err?"Not saved to the cloud yet. It will save when you're back online.":"Switch player"}
+  function paintLanding(){const a=$("#acctLine");if(!sb){a.innerHTML="";return}
+    a.innerHTML=kid?`<span>Playing as <b>${esc(kid.name)}</b></span><button class="linkbtn" id="alSwitch">Switch player</button>`
+      :user?`<button class="linkbtn" id="alSwitch">Choose who's playing</button>`
+      :`<span>Parent or teacher?</span><button class="linkbtn" id="alSign">Sign in to save progress</button>`;
+    const s=$("#alSwitch");if(s)s.addEventListener("click",showKids);const g=$("#alSign");if(g)g.addEventListener("click",()=>{setMode("in");showScreen("account")})}
+  function wire(){
+    $("#account").querySelectorAll(".acctTabs button").forEach(b=>b.addEventListener("click",()=>setMode(b.dataset.mode)));
+    $("#acctForm").addEventListener("submit",submit);$("#acctForgot").addEventListener("click",()=>setMode("reset"));
+    $("#acctBack").addEventListener("click",()=>showScreen("landing"));
+    $("#kidAdd").addEventListener("submit",addKid);$("#kidCancel").addEventListener("click",()=>{$("#kidAdd").hidden=true});
+    $("#kidManage").addEventListener("click",()=>{manage=!manage;renderKids()});$("#kidHome").addEventListener("click",()=>showScreen("landing"));
+    $("#whoChip").addEventListener("click",async()=>{await flush();if(cleanup){cleanup();cleanup=null}current=null;showKids()});
+    // a signed-in adult picks who is playing before the games open
+    ["#goGames","#goJourney"].forEach(sel=>$(sel).addEventListener("click",e=>{if(user&&!kid){e.stopImmediatePropagation();showKids()}},true));
+    sb.auth.onAuthStateChange((ev,session)=>{user=session?session.user:null;if(ev==="PASSWORD_RECOVERY"){recovering=true;setMode("newpw");showScreen("account")}if(ev==="SIGNED_OUT"){kid=null;paintChip()}});
+  }
+  async function boot(){
+    if(!sb){resumePlace();return}
+    wire();
+    const {data}=await sb.auth.getSession();user=data.session?data.session.user:null;
+    if(recovering)return;
+    if(!user){resumePlace();return}
+    const id=L.get("mor_kid",null);
+    try{await loadKids()}catch(e){ // offline: keep playing from this device's copy
+      if(id){kid={id,name:L.get("mor_kidname","")||"Player",avatar:"kyle"};paintChip(true);resumePlace(kid.name)}else resumePlace();return}
+    const k=kids.find(x=>x.id===id);if(k)chooseKid(k);else{L.del("mor_kid");showKids()}
+  }
+  return {on,queue,flush,paintLanding,showKids,boot};
+})();
+CLOUD.boot();
 </script>
 
 </body></html>

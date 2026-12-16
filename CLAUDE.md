@@ -29,6 +29,12 @@ It needs internet for two things: Google Fonts (Fredoka, Lexend) and three.js r1
 - V3 layer: `BUDDY` (Kyle reacts in the corner on every right or wrong `.msg`, answer streak banner at 3, 5, 10, streak dots in the game header, +1 pops) and `PICS`/`picSVG()`/`picImg()` for drawn pictures.
 - Shared helpers: `speak()` (browser text-to-speech), `finish()` (results screen, stars, garden and quest recording), `FX` (sparkles, confetti, sound effects), `showScreen()`, `home()`, `open(id)`.
 
+## Accounts and cloud saving (Supabase)
+
+- Optional. Turned on by filling `SUPABASE_URL` and `SUPABASE_KEY` (the publishable/anon key, safe in the page) near the end of `index.html`. Empty = guest mode only, exactly as before.
+- Schema and row level security: `supabase/schema.sql`. One table, `kids`: a parent or teacher (Supabase auth user) owns children; each child has `name`, `avatar`, `stars`, `prog`, `place`.
+- `CLOUD` module: sign in / create account / reset password screen (`#account`), "Who's playing?" screen (`#kids`), header chip `#whoChip`. Every save writes localStorage first, then sends to Supabase after 1.2s (and when the tab is hidden or comes back online). `mor_kid` = chosen child, `mor_dirty` = unsynced changes, `mor_guest` = this device's guest progress kept aside while signed in.
+
 ## Saved state (localStorage, per device)
 
 - `mor_stars`: best stars per game
