@@ -801,6 +801,8 @@ body{background:var(--bg) linear-gradient(170deg,var(--sky1) 0%,var(--sky2) 55%,
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js"></script>
+<link rel="stylesheet" href="portal.css">
+<script src="portal.js"></script>
 
 <div class="ambient" id="ambient" aria-hidden="true"></div>
 <section class="landing" id="landing">
@@ -831,6 +833,7 @@ body{background:var(--bg) linear-gradient(170deg,var(--sky1) 0%,var(--sky2) 55%,
   <button class="btn ghost" id="acctBack" type="button">‹ Home</button>
 </section>
 
+<section class="dash" id="dash" hidden aria-label="Dashboard"></section>
 <section class="landing panel kidscreen" id="kids" hidden>
   <h2>Who's playing?</h2>
   <p class="tag">Tap your name to keep playing where you left off.</p>
@@ -843,7 +846,7 @@ body{background:var(--bg) linear-gradient(170deg,var(--sky1) 0%,var(--sky2) 55%,
     <div class="kidaddbtns"><button class="btn" type="submit">Add</button><button class="btn ghost" type="button" id="kidCancel">Cancel</button></div>
     <p class="acctMsg" id="kidMsg" role="status"></p>
   </form>
-  <div class="kidfoot"><button class="btn ghost" id="kidManage" type="button">Manage children</button><button class="btn ghost" id="kidHome" type="button">‹ Home</button></div>
+  <div class="kidfoot"><button class="btn" id="kidDash" type="button">Progress reports</button><button class="btn ghost" id="kidManage" type="button">Manage children</button><button class="btn ghost" id="kidHome" type="button">‹ Home</button></div>
   <p class="tag small" id="kidWho"></p>
 </section>
 
@@ -1179,8 +1182,10 @@ function open(id){
 function finish(box,id,n,text,again){
   award(id,n);
   (prog.plays[today()]=prog.plays[today()]||[]).includes(id)||prog.plays[today()].push(id);
-  if(n>=2)sessionWords.forEach(w=>{prog.words[w]=(prog.words[w]||0)+1});
-  if(n>=2)journeyRecord(id,sessionWords);
+  if(window.CLOUD)CLOUD.logPlay(id,n,[...new Set(sessionWords)].length);
+  const markAt=window.MARK_AT||2;
+  if(n>=markAt)sessionWords.forEach(w=>{prog.words[w]=(prog.words[w]||0)+1});
+  if(n>=markAt)journeyRecord(id,sessionWords);
   saveProg();
   const uniq=[...new Set(sessionWords)].length;
   const cheer=["Good try! Every round makes you stronger.","Great reading! You are getting faster.","Perfect round! Kyle is doing a happy dance."][n-1]||"";
@@ -2296,11 +2301,11 @@ const CERTS=[
   {name:"Fluent Reader",desc:"Reading fluency games",ids:NEW_GAMES.filter(g=>g.group==="Reading fluency").map(g=>g.id)}
 ];
 function showScreen(which){
-  $("#landing").hidden=which!=="landing";$("#account").hidden=which!=="account";$("#kids").hidden=which!=="kids";if(which==="landing"&&window.CLOUD)CLOUD.paintLanding();$("#certs").hidden=which!=="certs";$("#app").hidden=which!=="app";$("#journey").hidden=which!=="journey";if(which==="journey")renderJourney();
-  $("#wiz").hidden=["landing","account","kids"].includes(which);
+  $("#landing").hidden=which!=="landing";$("#account").hidden=which!=="account";$("#kids").hidden=which!=="kids";$("#dash").hidden=which!=="dash";if(which==="landing"&&window.CLOUD)CLOUD.paintLanding();$("#certs").hidden=which!=="certs";$("#app").hidden=which!=="app";$("#journey").hidden=which!=="journey";if(which==="journey")renderJourney();
+  $("#wiz").hidden=["landing","account","kids","dash"].includes(which);
   if(which==="certs")renderCerts();
   if(which==="app"&&!current)home();
-  screenNow=which;savePlace();
+  screenNow=which;if(!["account","kids","dash"].includes(which))savePlace();
   window.scrollTo({top:0});
 }
 function renderCerts(){
@@ -2664,7 +2669,7 @@ const CLOUD=window.CLOUD=(()=>{
   addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden")flush()});
   addEventListener("online",()=>flush());
   // children
-  async function loadKids(){const {data,error}=await sb.from("kids").select("*").order("created_at");if(error)throw error;kids=data||[];return kids}
+  async function loadKids(){const {data,error}=await sb.from("kids").select("*").eq("owner",user.id).order("created_at");if(error)throw error;kids=data||[];return kids}
   function chooseKid(k,resume=true){
     if(!L.get("mor_kid",null)&&!L.get("mor_guest",null)){const g=snapshot();if(hasProgress(g))L.set("mor_guest",g)}  // keep this device's guest progress safe
     const sameDevice=L.get("mor_kid",null)===k.id&&L.get("mor_dirty",null)===k.id;
@@ -2725,21 +2730,48 @@ const CLOUD=window.CLOUD=(()=>{
     else if(mode==="reset"){r=await sb.auth.resetPasswordForEmail(email,{redirectTo:back});if(!r.error){msg.textContent="If that email has an account, a reset link is on its way.";return}}
     else{r=await sb.auth.updateUser({password:pw});if(!r.error){recovering=false;msg.textContent="Password saved.";}}
     if(r.error){msg.textContent=/Invalid login/i.test(r.error.message)?"That email and password don't match.":/not confirmed/i.test(r.error.message)?"Please confirm your email first. Check your inbox for the link.":r.error.message;return}
-    $("#acctPass").value="";user=(r.data&&r.data.user)||user;showKids()}
-  async function signOut(){await flush();await sb.auth.signOut();user=null;kid=null;L.del("mor_kid");L.del("mor_dirty");
+    $("#acctPass").value="";user=(r.data&&r.data.user)||user;await afterSignIn(true)}
+  async function signOut(){await flush();await sendPlays();await sb.auth.signOut();user=null;kid=null;profile=null;if(window.PORTAL)PORTAL.reset();L.del("mor_kid");L.del("mor_dirty");
     applyState(L.get("mor_guest",{}));L.del("mor_guest");paintChip();showScreen("landing")}
+  // roles: load who this adult is, record the login, then go to their home screen
+  let profile=null;
+  async function afterSignIn(interactive){
+    profile=null;
+    try{const {data,error}=await sb.from("profiles").select("*").eq("id",user.id).maybeSingle();if(!error&&data)profile=data}catch(e){}
+    logLogin();
+    if(window.PORTAL)await PORTAL.onSignIn(profile,{interactive,resumingKid:!interactive&&!!L.get("mor_kid",null)});
+    if(interactive)goHome();
+  }
+  function goHome(){const r=profile&&profile.role;if(window.PORTAL&&(r==="tutor"||r==="admin"))PORTAL.open(r);else showKids()}
+  function logLogin(){if(!profile)return;const last=L.get("mor_loginlog",{});if(last.u===user.id&&Date.now()-last.t<30*60*1000)return;
+    const w=Math.min(screen.width,screen.height),device=/Mobi|Android|iPhone/i.test(navigator.userAgent)&&w<600?"phone":(navigator.maxTouchPoints>1&&w<1100?"tablet":"computer");
+    let tz=null;try{tz=Intl.DateTimeFormat().resolvedOptions().timeZone||null}catch(e){}
+    sb.from("logins").insert({user_id:user.id,role:profile.role,tz,device}).then(({error})=>{if(!error)L.set("mor_loginlog",{u:user.id,t:Date.now()})});
+    sb.rpc("touch_seen").then(()=>{})}
+  // every finished game is recorded for progress reports (kept on the device and retried if offline)
+  async function sendPlays(){const q=L.get("mor_playq",[]);if(!q.length||!sb||!user)return;
+    const {error}=await sb.from("plays").insert(q);if(!error)L.set("mor_playq",L.get("mor_playq",[]).slice(q.length))}
+  function logPlay(game,n,words){if(!sb||!kid||!kid.created_at)return;
+    const q=L.get("mor_playq",[]);q.push({kid_id:kid.id,game,stars:Math.max(0,Math.min(3,n|0)),words:Math.min(500,words|0),level:level(),played_at:new Date().toISOString()});L.set("mor_playq",q.slice(-200));sendPlays()}
+  addEventListener("online",()=>sendPlays());
   // header chip and landing line
   function paintChip(err){const c=$("#whoChip");c.hidden=!kid;if(!kid)return;c.innerHTML=`${(HEROES[(prog&&prog.hero)||kid.avatar]||HEROES.kyle).svg}<span>${esc(kid.name)}</span>`;c.classList.toggle("offline",!!err);c.title=err?"Not saved to the cloud yet. It will save when you're back online.":"Switch player"}
   function paintLanding(){const a=$("#acctLine");if(!sb){a.innerHTML="";return}
-    a.innerHTML=kid?`<span>Playing as <b>${esc(kid.name)}</b></span><button class="linkbtn" id="alSwitch">Switch player</button>`
-      :user?`<button class="linkbtn" id="alSwitch">Choose who's playing</button>`
-      :`<span>Parent or teacher?</span><button class="linkbtn" id="alSign">Sign in to save progress</button>`;
-    const s=$("#alSwitch");if(s)s.addEventListener("click",showKids);const g=$("#alSign");if(g)g.addEventListener("click",()=>{setMode("in");showScreen("account")})}
+    const role=profile&&profile.role,unread=window.PORTAL?PORTAL.unread():0;
+    const dash=user&&profile&&window.PORTAL?`<button class="linkbtn" id="alDash">${role==="admin"?"Admin portal":role==="tutor"?"Tutor dashboard":"Parent dashboard"}</button>`:"";
+    const mail=unread?`<button class="mailbadge" id="alMail" aria-label="${unread} new message${unread===1?"":"s"}">✉ ${unread}</button>`:"";
+    a.innerHTML=kid?`<span>Playing as <b>${esc(kid.name)}</b></span><button class="linkbtn" id="alSwitch">Switch player</button>${dash}${mail}`
+      :user?`<button class="linkbtn" id="alSwitch">Choose who's playing</button>${dash}${mail}`
+      :`<span>Parent, tutor or teacher?</span><button class="linkbtn" id="alSign">Sign in to save progress</button>`;
+    const s=$("#alSwitch");if(s)s.addEventListener("click",showKids);const g=$("#alSign");if(g)g.addEventListener("click",()=>{setMode("in");showScreen("account")});
+    const d=$("#alDash");if(d)d.addEventListener("click",()=>PORTAL.open(role==="admin"||role==="tutor"?role:"parent"));
+    const m=$("#alMail");if(m)m.addEventListener("click",()=>PORTAL.inbox(true))}
   function wire(){
     $("#account").querySelectorAll(".acctTabs button").forEach(b=>b.addEventListener("click",()=>setMode(b.dataset.mode)));
     $("#acctForm").addEventListener("submit",submit);$("#acctForgot").addEventListener("click",()=>setMode("reset"));
     $("#acctBack").addEventListener("click",()=>showScreen("landing"));
     $("#kidAdd").addEventListener("submit",addKid);$("#kidCancel").addEventListener("click",()=>{$("#kidAdd").hidden=true});
+    $("#kidDash").addEventListener("click",()=>{if(window.PORTAL)PORTAL.open("parent")});
     $("#kidManage").addEventListener("click",()=>{manage=!manage;renderKids()});$("#kidHome").addEventListener("click",()=>showScreen("landing"));
     $("#whoChip").addEventListener("click",async()=>{await flush();if(cleanup){cleanup();cleanup=null}current=null;showKids()});
     // a signed-in adult picks who is playing before the games open
@@ -2752,13 +2784,15 @@ const CLOUD=window.CLOUD=(()=>{
     const {data}=await sb.auth.getSession();user=data.session?data.session.user:null;
     if(recovering)return;
     if(!user){resumePlace();return}
+    await afterSignIn(false);
     const id=L.get("mor_kid",null);
     try{await loadKids()}catch(e){ // offline: keep playing from this device's copy
       if(id){kid={id,name:L.get("mor_kidname","")||"Player",avatar:"kyle"};paintChip(true);resumePlace(kid.name)}else resumePlace();return}
-    const k=kids.find(x=>x.id===id);if(k)chooseKid(k);else{L.del("mor_kid");showKids()}
+    const k=kids.find(x=>x.id===id);if(k)chooseKid(k);else{L.del("mor_kid");goHome()}
   }
-  return {on,queue,flush,paintLanding,showKids,boot};
+  return {on,queue,flush,paintLanding,showKids,boot,logPlay,goHome,sb,user:()=>user,profile:()=>profile,kid:()=>kid,esc,signOut};
 })();
+if(window.PORTAL&&CLOUD.sb)PORTAL.loadSettings();
 CLOUD.boot();
 </script>
 

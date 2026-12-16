@@ -35,6 +35,14 @@ It needs internet for two things: Google Fonts (Fredoka, Lexend) and three.js r1
 - Schema and row level security: `supabase/schema.sql`. One table, `kids`: a parent or teacher (Supabase auth user) owns children; each child has `name`, `avatar`, `stars`, `prog`, `place`.
 - `CLOUD` module: sign in / create account / reset password screen (`#account`), "Who's playing?" screen (`#kids`), header chip `#whoChip`. Every save writes localStorage first, then sends to Supabase after 1.2s (and when the tab is hidden or comes back online). `mor_kid` = chosen child, `mor_dirty` = unsynced changes, `mor_guest` = this device's guest progress kept aside while signed in.
 
+## Roles, dashboards, messages, admin portal
+
+- Database: `supabase/roles.sql` (run after `schema.sql`; safe to re-run). Adds `profiles` (role parent/tutor/admin, `tutor_code`), `kids.tutor_id`, `plays` (one row per finished game), `logins` (time zone + device kind only, no IP or GPS), `messages` (read on next sign-in), `app_settings`. Everyone signs up as a parent; admins change roles in the portal. The first admin is made by the `make_admin('...')` line at the end, run once by hand in the SQL Editor (never commit a real email into it).
+- Parents connect a child to a tutor by typing the tutor's code (`link_tutor` RPC). Only the RPCs `link_tutor`, `unlink_tutor` and `admin_assign_tutor` can change `kids.tutor_id` (trigger `kids_guard`).
+- Client: `portal.js` + `portal.css` (loaded by index.html), rendering into `<section id="dash">` via `showScreen("dash")`. `PORTAL.open("parent"|"tutor"|"admin")`, `PORTAL.inbox()`, `PORTAL.loadSettings()` (applies website_url, announcement, default_level, focus_games, stars_to_mark → `window.MARK_AT`, inactive_days).
+- `CLOUD.afterSignIn()` loads the profile, logs a login (at most every 30 min per device), shows unread messages, and sends tutors/admins to their dashboard. `finish()` calls `CLOUD.logPlay()`, queued in `mor_playq` and retried when back online.
+- The admin login map is an SVG in quest style: the US split into four time-zone bands coloured like the quest lands, pins placed by IANA time zone (`TZ` table in portal.js); other zones are listed as "Faraway lands".
+
 ## Saved state (localStorage, per device)
 
 - `mor_stars`: best stars per game
