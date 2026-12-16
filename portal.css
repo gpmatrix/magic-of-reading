@@ -170,3 +170,23 @@
 .pweek .pspark,.pdetail .pweek .pspark{width:100%;height:56px}
 @media (max-width:640px){.pkpis,.pkpis.big{grid-template-columns:1fr 1fr}.pkpi b{font-size:1.35rem}.pcard,.ppanel{padding:14px}.ptitle .ring{width:52px;height:52px}}
 @media (max-width:640px){.ptable table.stack td[data-l]::before{content:attr(data-l) ": ";color:var(--muted);font-size:.8rem;font-weight:600}}
+/* device preview */
+.pvbar{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.pvdevs{flex-wrap:wrap;border-radius:22px}
+.pvwrap{display:flex;justify-content:center;align-items:flex-start;overflow:hidden;padding-top:4px}
+.pvdevice{position:relative;transform-origin:top center;background:#1b1530;padding:15px;border-radius:56px;box-shadow:0 0 0 2px #4b3f73,0 18px 40px rgba(0,0,0,.35);flex:none}
+.pvdevice.tablet{padding:26px;border-radius:40px}
+.pvdevice.homebtn{padding:64px 15px;border-radius:48px}
+.pvdevice.homebtn.land{padding:15px 64px}
+.pvdevice.homebtn::after{content:"";position:absolute;left:50%;bottom:12px;width:40px;height:40px;margin-left:-20px;border-radius:50%;border:3px solid #4b3f73}
+.pvdevice.homebtn.land::after{left:auto;right:12px;bottom:50%;margin:0 0 -20px}
+.pvscreen{position:relative;border-radius:42px;overflow:hidden;background:#fff}
+.pvdevice.tablet .pvscreen{border-radius:16px}.pvdevice.homebtn .pvscreen{border-radius:4px}
+.pvdevice.phone:not(.homebtn) .pvscreen::before{content:"";position:absolute;top:11px;left:50%;width:120px;height:34px;margin-left:-60px;background:#000;border-radius:20px;z-index:2;pointer-events:none}
+.pvdevice.phone.land:not(.homebtn) .pvscreen::before{top:50%;left:11px;width:34px;height:120px;margin:-60px 0 0}
+.pvscreen iframe{display:block;border:0;background:#fff}
+.pvscreen{box-sizing:border-box;background:#f4f0ff}
+.pvstatus{position:absolute;top:0;left:0;right:0;height:24px;display:flex;justify-content:space-between;align-items:center;padding:0 22px;font:600 12px -apple-system,system-ui,sans-serif;color:#222;z-index:1}
+.pvdevice.phone:not(.homebtn):not(.land) .pvstatus{height:47px;padding:0 34px;font-size:15px}
+.pvdevice.homebtn .pvstatus{height:20px;font-size:11px}
+.pvstatus span{letter-spacing:1px;font-size:.8em}

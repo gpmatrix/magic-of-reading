@@ -120,7 +120,7 @@ window.PORTAL=(()=>{
     if(v==="admin"&&me.role!=="admin")v=me.role==="tutor"?"tutor":"parent";if(v==="tutor"&&me.role==="parent")v="parent";
     if(view!==v){cache=null;tab=v==="admin"?"overview":"main"}view=v;
     showScreen("dash");const root=$("#dash");
-    const tabs=v==="admin"?[["overview","Overview"],["students","Students"],["tutors","Tutors"],["people","People & roles"],["messages","Messages"],["settings","Settings"]]:v==="tutor"?[["main","My students"],["messages","Messages"]]:[["main","My children"],["messages","Messages"]];
+    const tabs=v==="admin"?[["overview","Overview"],["students","Students"],["tutors","Tutors"],["people","People & roles"],["messages","Messages"],["settings","Settings"],["preview","Device preview"]]:v==="tutor"?[["main","My students"],["messages","Messages"]]:[["main","My children"],["messages","Messages"]];
     root.innerHTML=`<header class="phead"><div class="ptitle"><div class="ring logo still" aria-hidden="true">${logoSVG()}</div><div><h1>${v==="admin"?"Admin portal":v==="tutor"?"Tutor dashboard":"Progress reports"}</h1><p class="tag">${esc(pname(me))} · ${esc(roleName(me.role))}</p></div></div>
       <div class="pactions"><button class="mailbtn" id="pMail"></button>${me.role!=="parent"&&v!=="parent"?`<button class="btn ghost" id="pMine">My children</button>`:""}${me.role==="admin"&&v!=="admin"?`<button class="btn ghost" id="pAdm">Admin portal</button>`:""}<button class="btn ghost" id="pGames">Play games</button><button class="btn ghost" id="pOut">Sign out</button></div></header>
       <nav class="ptabs" role="tablist">${tabs.map(([k,n])=>`<button role="tab" data-tab="${k}" class="${k===tab?"on":""}">${n}</button>`).join("")}</nav><div id="pbody" class="pbody"><p class="tag">Loading…</p></div>`;
@@ -133,7 +133,7 @@ window.PORTAL=(()=>{
   function paintMailBtn(){const b=document.getElementById("pMail");if(!b)return;b.innerHTML=`✉ Inbox${unreadList.length?` <b>${unreadList.length}</b>`:""}`}
   async function render(reload){const body=$("#pbody");if(!body)return;
     if(!cache||reload){body.innerHTML=`<p class="tag">Loading…</p>`;try{cache=await load()}catch(e){body.innerHTML=`<p class="tag">Could not load the reports: ${esc(e.message||e)}. Check your connection, then try again.</p>`;return}}
-    const f={main:view==="tutor"?tutorMain:parentMain,overview:adminOverview,students:adminStudents,tutors:adminTutors,people:adminPeople,messages:messagesTab,settings:adminSettings}[tab]||parentMain;
+    const f={main:view==="tutor"?tutorMain:parentMain,overview:adminOverview,students:adminStudents,tutors:adminTutors,people:adminPeople,messages:messagesTab,settings:adminSettings,preview:adminPreview}[tab]||parentMain;
     body.innerHTML=f();wire(body)}
   const wires=[];function later(fn){wires.push(fn)}
   function wire(body){body.querySelectorAll("[data-kid]").forEach(el=>{el.addEventListener("click",e=>{if(e.target.closest("button,select,input,a")&&!e.target.closest("[data-open]"))return;detail(el.dataset.kid)});el.addEventListener("keydown",e=>{if((e.key==="Enter"||e.key===" ")&&e.target===el){e.preventDefault();detail(el.dataset.kid)}})});
@@ -288,6 +288,43 @@ window.PORTAL=(()=>{
         <dt>Location data</dt><dd>Only each device's time zone is stored. No IP addresses or GPS.</dd>
         <dt>Children's data</dt><dd>A nickname, a hero and game progress. Parents can delete a child at any time.</dd>
         <dt>Email sign-in</dt><dd>Managed in Supabase under Authentication. Set up your own email sender (SMTP) before launch.</dd></dl></section></div>`}
+
+  // ---------- device preview: the real app inside a phone or tablet frame ----------
+  const DEVICES=[["iphone","iPhone 15",393,852,"phone"],["iphonese","iPhone SE",375,667,"phonehome"],["android","Android phone",412,915,"phone"],["ipadmini","iPad mini",744,1133,"tablet"],["ipad","iPad",820,1180,"tablet"],["ipadpro","iPad Pro 13\"",1032,1376,"tablet"]];
+  const PSCREENS=[["landing","Home screen"],["app","Games"],["journey","Quest map"],["certs","Certifications"]];
+  let pv={dev:"iphone",land:false,screen:"landing",game:"",lv:"pp"},pvResize=null;
+  function adminPreview(){
+    const games=ALLG().filter(g=>RUN[g.id]);
+    later(b=>{const frame=b.querySelector("#pvFrame"),wrap=b.querySelector("#pvWrap"),dev=b.querySelector("#pvDevice");
+      const size=()=>{const d=DEVICES.find(x=>x[0]===pv.dev);return pv.land?[d[3],d[2]]:[d[2],d[3]]};
+      const url=()=>{const place=JSON.stringify({s:pv.game?"app":pv.screen,g:pv.game||null,lv:pv.lv,t:Date.now()});return `${location.pathname}?preview=1&place=${encodeURIComponent(place)}`};
+      const fit=()=>{const [w,h]=size(),pad=dev.classList.contains("tablet")?52:30,avail=wrap.clientWidth-8,availH=Math.max(420,innerHeight-150);
+        const k=Math.min(1,avail/(w+pad),availH/(h+pad));dev.style.transform=`scale(${k})`;wrap.style.height=((h+pad)*k+8)+"px";b.querySelector("#pvScale").textContent=k<1?`shown at ${Math.round(k*100)}%`:"actual size"};
+      const paint=()=>{const d=DEVICES.find(x=>x[0]===pv.dev),[w,h]=size();
+        dev.className=`pvdevice ${d[4]==="tablet"?"tablet":"phone"} ${d[4]==="phonehome"?"homebtn":""} ${pv.land?"land":""}`;
+        const ins=d[4]==="phone"?(d[0]==="android"?[24,0,24,0]:pv.land?[0,47,21,47]:[47,0,34,0]):d[4]==="phonehome"?(pv.land?[0,0,0,0]:[20,0,0,0]):[24,0,20,0];
+        const scr=b.querySelector(".pvscreen");scr.style.padding=ins.map(v=>v+"px").join(" ");scr.style.width=w+"px";scr.style.height=h+"px";scr.querySelector(".pvstatus").hidden=!ins[0];
+        frame.style.width=(w-ins[1]-ins[3])+"px";frame.style.height=(h-ins[0]-ins[2])+"px";
+        b.querySelector("#pvSize").textContent=`${d[1]} · ${w} × ${h}`;b.querySelectorAll("[data-dev]").forEach(x=>x.classList.toggle("on",x.dataset.dev===pv.dev));fit()};
+      const load=()=>{frame.src=url()};
+      b.querySelectorAll("[data-dev]").forEach(x=>x.addEventListener("click",()=>{pv.dev=x.dataset.dev;paint()}));
+      b.querySelector("#pvRot").addEventListener("click",()=>{pv.land=!pv.land;paint()});
+      b.querySelector("#pvScreen").addEventListener("change",e=>{pv.screen=e.target.value;pv.game="";b.querySelector("#pvGame").value="";load()});
+      b.querySelector("#pvGame").addEventListener("change",e=>{pv.game=e.target.value;load()});
+      b.querySelector("#pvLv").addEventListener("change",e=>{pv.lv=e.target.value;load()});
+      b.querySelector("#pvReload").addEventListener("click",load);
+      b.querySelector("#pvNew").addEventListener("click",()=>window.open(url(),"_blank","noopener"));
+      if(pvResize)removeEventListener("resize",pvResize);pvResize=()=>{if(document.body.contains(dev))fit()};addEventListener("resize",pvResize);
+      paint();load()});
+    return `<section class="ppanel"><div class="psecthead"><div><h2>Device preview</h2><p class="tag">The live app as a child sees it on a phone or tablet. It runs as a guest with its own memory, so playing here never changes anyone's progress or your sign-in.</p></div></div>
+      <div class="pvbar"><div class="pseg pvdevs">${DEVICES.map(d=>`<button data-dev="${d[0]}">${esc(d[1])}</button>`).join("")}</div>
+        <button class="btn ghost" id="pvRot">⟳ Rotate</button></div>
+      <div class="pfilters"><label>Start on<select id="pvScreen">${PSCREENS.map(([k,n])=>`<option value="${k}" ${pv.screen===k?"selected":""}>${n}</option>`).join("")}</select></label>
+        <label>Or open a game<select id="pvGame"><option value="">No game</option>${games.map(g=>`<option value="${g.id}" ${pv.game===g.id?"selected":""}>${esc(gname(g.id))}</option>`).join("")}</select></label>
+        <label>Word list<select id="pvLv">${[["pp","Pre-Primer"],["pr","Primer"],["g1","First Grade"],["g2","Second Grade"]].map(([v,n])=>`<option value="${v}" ${pv.lv===v?"selected":""}>${n}</option>`).join("")}</select></label>
+        <button class="btn ghost" id="pvReload">Restart</button><button class="btn ghost" id="pvNew">Open in a new tab</button></div>
+      <p class="tag"><b id="pvSize"></b> · <span id="pvScale"></span> · Sound starts muted; tap the speaker in the preview to turn it on.</p>
+      <div class="pvwrap" id="pvWrap"><div class="pvdevice" id="pvDevice"><div class="pvscreen"><div class="pvstatus"><b>9:41</b><span>▂▄▆ ◔ ▮</span></div><iframe id="pvFrame" title="App preview" loading="lazy"></iframe></div></div></div></section>`}
 
   // ---------- the login map, in the style of the Quest for the Magic of Reading ----------
   const TZ={ "America/Los_Angeles":[34.05,-118.24],"America/Vancouver":[49.28,-123.12],"America/Tijuana":[32.5,-117.0],"America/Denver":[39.74,-104.99],"America/Boise":[43.62,-116.2],"America/Phoenix":[33.45,-112.07],"America/Edmonton":[53.55,-113.49],

@@ -41,6 +41,7 @@ It needs internet for two things: Google Fonts (Fredoka, Lexend) and three.js r1
 - Parents connect a child to a tutor by typing the tutor's code (`link_tutor` RPC). Only the RPCs `link_tutor`, `unlink_tutor` and `admin_assign_tutor` can change `kids.tutor_id` (trigger `kids_guard`).
 - Client: `portal.js` + `portal.css` (loaded by index.html), rendering into `<section id="dash">` via `showScreen("dash")`. `PORTAL.open("parent"|"tutor"|"admin")`, `PORTAL.inbox()`, `PORTAL.loadSettings()` (applies website_url, announcement, default_level, focus_games, stars_to_mark → `window.MARK_AT`, inactive_days).
 - `CLOUD.afterSignIn()` loads the profile, logs a login (at most every 30 min per device), shows unread messages, and sends tutors/admins to their dashboard. `finish()` calls `CLOUD.logPlay()`, queued in `mor_playq` and retried when back online.
+- Admin "Device preview" tab: the app in an iframe (`index.html?preview=1&place=...`) inside an iPhone/Android/iPad frame, with rotate and a start screen or game. `?preview=1` swaps `localStorage` for in-memory storage before anything else runs (script right after `<title>`), so the preview is a signed-out guest and never touches the real device data.
 - The admin login map is an SVG in quest style: the US split into four time-zone bands coloured like the quest lands, pins placed by IANA time zone (`TZ` table in portal.js); other zones are listed as "Faraway lands".
 
 ## Saved state (localStorage, per device)

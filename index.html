@@ -1,5 +1,12 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <title>Magic of Reading Games</title>
+<script>/* Device preview (admin portal): ?preview=1 runs the app with its own in-memory storage, signed out, so the preview never touches this device's saved progress or sign-in. */
+if(/[?&]preview=1(&|$)/.test(location.search)){(function(){const m=Object.create(null),q=new URLSearchParams(location.search);
+  const s={getItem:k=>k in m?m[k]:null,setItem:(k,v)=>{m[k]=String(v)},removeItem:k=>{delete m[k]},clear:()=>{for(const k in m)delete m[k]},key:i=>Object.keys(m)[i]??null,get length(){return Object.keys(m).length}};
+  let ok=false;try{Object.defineProperty(window,"localStorage",{value:s,configurable:true});ok=window.localStorage===s}catch(e){}
+  window.PREVIEW=ok;if(!ok){document.documentElement.innerHTML="<p style='font:16px sans-serif;padding:20px'>Preview is not available in this browser.</p>";throw new Error("preview storage")}
+  m.mor_toured="1";m.mor_mute="1";if(q.get("place"))m.mor_place=q.get("place");if(q.get("lv"))m.mor_place=JSON.stringify(Object.assign(JSON.parse(m.mor_place||"{}"),{lv:q.get("lv")}));
+})()}</script>
 <meta name="claude:search" content="A colourful reading-games app for young children with 26 games for sight words, phonics, spelling and reading fluency. Kids flip cards, pop syllable balloons, match rhyming pictures and build sentences while Kyle the Word Wizard cheers them on. It has drawn storybook pictures, answer streaks, confetti and a quest map through four lands to a castle, and it remembers where each child left off. Similar to an educational phonics arcade.">
 
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -2635,7 +2642,7 @@ function resumePlace(name){let p=null;try{p=JSON.parse(localStorage.getItem("mor
   if(!p||!["app","journey","certs"].includes(p.s)){if(name){showScreen("app");setTimeout(()=>wizSay(`Hi ${name}! Pick a game, or tap a land on your quest.`,[["Let's go!",wizClose,""]]),600)}else showScreen("landing");return}
   const g=p.s==="app"&&p.g&&RUN[p.g]&&ALL.find(x=>x.id===p.g);
   showScreen(p.s);if(g)open(g.id);
-  if(p.s!=="certs")setTimeout(()=>{const hero=HEROES[prog.hero];
+  if(p.s!=="certs"&&!window.PREVIEW)setTimeout(()=>{const hero=HEROES[prog.hero];
     wizSay(`Welcome back${name?`, ${name}`:hero?`, ${hero.short} is ready`:""}! ${g?`You were playing ${g.name}. Let's keep going!`:p.s==="journey"?"Here is your quest map, right where you left it.":"Pick up right where you left off."}`,[["Let's go!",wizClose,""],["Go to the home page",()=>{wizClose();if(cleanup){cleanup();cleanup=null}current=null;showScreen("landing")}]])},700)}
 
 // ===== Cloud saving with Supabase: an adult signs in, each child gets a profile, progress follows them to any device =====
