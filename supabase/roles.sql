@@ -57,10 +57,11 @@ end $$;
 create or replace function public.profiles_guard() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
-  if tg_op = 'UPDATE' and new.role is distinct from old.role and not public.is_admin() then
+  -- app users (signed in) need to be admins; the SQL Editor (no signed-in user) may change anything
+  if tg_op = 'UPDATE' and new.role is distinct from old.role and auth.uid() is not null and not public.is_admin() then
     raise exception 'Only an admin can change roles.';
   end if;
-  if tg_op = 'UPDATE' and new.tutor_code is distinct from old.tutor_code and not public.is_admin() then
+  if tg_op = 'UPDATE' and new.tutor_code is distinct from old.tutor_code and auth.uid() is not null and not public.is_admin() then
     new.tutor_code := old.tutor_code;
   end if;
   if new.role = 'tutor' and new.tutor_code is null then new.tutor_code := public.new_tutor_code(); end if;
