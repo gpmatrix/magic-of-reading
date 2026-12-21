@@ -95,12 +95,12 @@ window.PORTAL=(()=>{
     d.orgs=await tryAll((a,b)=>sb().from("orgs").select("*").order("created_at").range(a,b));d.v2=d.orgs!==null;
     if(d.v2){d.assess=await byIds("assessments","*","given_at");d.readings=await byIds("readings","*","created_at");d.tasks=await byIds("reading_tasks","*","created_at");
       d.lessons=await tryAll((a,b)=>sb().from("lessons").select("*").eq("active",true).range(a,b));
-      d.tinfo={};const ti=role==="parent"?[]:await tryAll((a,b)=>sb().from("tutor_info").select("*").range(a,b));(ti||[]).forEach(t=>d.tinfo[t.tutor_id]=t)}
+      d.plans=await byIds("assess_plans","*","due_on");d.tinfo={};const ti=role==="parent"?[]:await tryAll((a,b)=>sb().from("tutor_info").select("*").range(a,b));(ti||[]).forEach(t=>d.tinfo[t.tutor_id]=t)}
     if(me.is_super&&orgFilter&&role==="admin"){const ok=x=>x.org_id===orgFilter;d.kids=d.kids.filter(ok);const ks=new Set(d.kids.map(k=>k.id));d.plays=d.plays.filter(p=>ks.has(p.kid_id));d.logins=d.logins.filter(ok);if(d.invites)d.invites=d.invites.filter(ok);
-      Object.keys(d.people).forEach(id=>{if(d.people[id].org_id!==orgFilter&&id!==me.id)delete d.people[id]});["assess","readings","tasks","lessons"].forEach(k=>{if(d[k])d[k]=d[k].filter(x=>ks.has(x.kid_id))})}
+      Object.keys(d.people).forEach(id=>{if(d.people[id].org_id!==orgFilter&&id!==me.id)delete d.people[id]});["assess","readings","tasks","lessons","plans"].forEach(k=>{if(d[k])d[k]=d[k].filter(x=>ks.has(x.kid_id))})}
     const desc=k=>(a,b)=>String(b[k]).localeCompare(String(a[k]));if(d.assess)d.assess.sort(desc("given_at"));if(d.readings)d.readings.sort(desc("created_at"));
     const group=(list,key="kid_id")=>{const m={};(list||[]).forEach(x=>(m[x[key]]=m[x[key]]||[]).push(x));return m};
-    d.assessBy=group(d.assess);d.readBy=group(d.readings);d.taskBy=group(d.tasks);d.lessonBy=group(d.lessons);
+    d.assessBy=group(d.assess);d.readBy=group(d.readings);d.taskBy=group(d.tasks);d.lessonBy=group(d.lessons);d.planBy=group((d.plans||[]).filter(p=>!p.done_at).sort((a,b)=>a.due_on.localeCompare(b.due_on)||(a.start_min||0)-(b.start_min||0)));
     const byKid={};d.plays.forEach(p=>(byKid[p.kid_id]=byKid[p.kid_id]||[]).push(p));
     d.stats=d.kids.map(k=>kidStats(k,byKid[k.id]||[]));d.byId={};d.stats.forEach(s=>d.byId[s.k.id]=s);
     return d}
@@ -137,7 +137,7 @@ window.PORTAL=(()=>{
     if(v==="admin"&&me.role!=="admin")v=me.role==="tutor"?"tutor":"parent";if(v==="tutor"&&me.role==="parent")v="parent";
     if(view!==v){cache=null;tab=v==="admin"?"overview":"main"}view=v;
     showScreen("dash");const root=$("#dash");
-    const tabs=v==="admin"?[["overview","Overview"],...(me.is_super?[["orgs","Organizations"]]:[]),["students","Students"],["assess","Assessments"],["schedule","Scheduling"],["tutors","Tutors"],["people","People & roles"],["messages","Messages"],["settings","Settings"],["preview","Device preview"]]:v==="tutor"?[["main","My students"],["assess","Assessments"],["readings","Home readings"],["schedule","My schedule"],["messages","Messages"]]:[["main","My children"],["messages","Messages"]];
+    const tabs=v==="admin"?[["overview","Overview"],["ask","Ask"],...(me.is_super?[["orgs","Organizations"]]:[]),["students","Students"],["assess","Assessments"],["schedule","Scheduling"],["tutors","Tutors"],["people","People & roles"],["messages","Messages"],["settings","Settings"],["preview","Device preview"]]:v==="tutor"?[["main","My students"],["assess","Assessments"],["readings","Home readings"],["schedule","My schedule"],["messages","Messages"]]:[["main","My children"],["messages","Messages"]];
     if(!tabs.some(t=>t[0]===tab))tab=tabs[0][0];
     root.innerHTML=`<header class="phead"><div class="ptitle"><div class="ring logo still" aria-hidden="true">${logoSVG()}</div><div><h1>${v==="admin"?"Admin portal":v==="tutor"?"Tutor dashboard":"Progress reports"}</h1><p class="tag">${esc(pname(me))} · ${esc(me.is_super?"MOR super admin":roleName(me.role))}<span id="pOrgName"></span></p></div></div>
       <div class="pactions"><button class="mailbtn" id="pMail"></button>${me.role!=="parent"&&v!=="parent"?`<button class="btn ghost" id="pMine">My children</button>`:""}${me.role==="admin"&&v!=="admin"?`<button class="btn ghost" id="pAdm">Admin portal</button>`:""}<button class="btn ghost" id="pGames">Play games</button><button class="btn ghost" id="pOut">Sign out</button></div></header>
@@ -156,7 +156,7 @@ window.PORTAL=(()=>{
   async function render(reload){const body=$("#pbody");if(!body)return;
     if(!cache||reload){body.innerHTML=`<p class="tag">Loading…</p>`;try{cache=await load()}catch(e){body.innerHTML=`<p class="tag">Could not load the reports: ${esc(e.message||e)}. Check your connection, then try again.</p>`;return}}
     paintOrgs();
-    const f={main:view==="tutor"?tutorMain:parentMain,overview:adminOverview,orgs:adminOrgs,students:adminStudents,assess:assessTab,schedule:view==="tutor"?tutorSchedule:adminSchedule,readings:readingsTab,tutors:adminTutors,people:adminPeople,messages:messagesTab,settings:adminSettings,preview:adminPreview}[tab]||parentMain;
+    const f={main:view==="tutor"?tutorMain:parentMain,overview:adminOverview,orgs:adminOrgs,students:adminStudents,assess:assessTab,schedule:view==="tutor"?tutorSchedule:adminSchedule,readings:readingsTab,tutors:adminTutors,people:adminPeople,messages:messagesTab,settings:adminSettings,preview:adminPreview,ask:askTab}[tab]||parentMain;
     const needV2=["orgs","assess","schedule","readings"].includes(tab)&&!cache.v2;
     body.innerHTML=needV2?v2Missing():f();wire(body)}
   const v2Missing=()=>`<section class="pempty"><h2>One more database update</h2><p class="tag">Organizations, assessments, scheduling and the home reader need <b>supabase/orgs.sql</b>. ${me.role==="admin"?"Run it in the Supabase SQL Editor, then reload this page.":"Ask your admin to run it."}</p></section>`;
@@ -370,6 +370,7 @@ window.PORTAL=(()=>{
       ${sign&&!r.parent_signed_at&&window.READER?READER.signForm(r,k?k.name:"my child"):""}
       ${review&&!r.tutor_reviewed_at?`<form class="prdrev" data-review="${esc(r.id)}"><label class="pfield">Feedback for the family<textarea rows="2" maxlength="2000" placeholder="What went well, and what to practise next"></textarea></label><button class="btn ghost">Send feedback</button></form>`:""}</li>`}
   function wireExtras(root){
+    root.querySelectorAll("[data-aplan]").forEach(b=>{if(b._w)return;b._w=1;b.addEventListener("click",e=>{e.stopPropagation();planModal(b.dataset.aplan)})});
     root.querySelectorAll("[data-play]").forEach(el=>{const b=el.querySelector("button");if(!b||b._w)return;b._w=1;b.addEventListener("click",async e=>{e.stopPropagation();b.disabled=true;b.textContent="Loading…";
       const {data,error}=await sb().storage.from("readings").createSignedUrl(el.dataset.play,3600);if(error||!data){b.disabled=false;b.textContent="Could not load the recording";return}
       el.innerHTML=`<audio controls autoplay src="${esc(data.signedUrl)}"></audio>`})});
@@ -389,11 +390,36 @@ window.PORTAL=(()=>{
     root.querySelectorAll("[data-untask]").forEach(b=>{if(b._w)return;b._w=1;b.addEventListener("click",async e=>{e.stopPropagation();const {error}=await sb().from("reading_tasks").delete().eq("id",b.dataset.untask);if(error){toast(error.message);return}closeAll();render(true)})});
     wireMetrics(root)}
 
+  // ---------- planned assessments (supabase/assess_plans.sql) ----------
+  const plansOn=()=>Array.isArray(cache.plans);
+  const planOf=id=>((cache.planBy&&cache.planBy[id])||[])[0];
+  const qStart=t=>{const d=new Date(t);return new Date(d.getFullYear(),Math.floor(d.getMonth()/3)*3,1,12)};
+  function nextDue(id){const as=assessOf(id);if(!as.length)return null;const q=qStart(as[0].given_at);q.setMonth(q.getMonth()+3);return q}
+  const shortDate=iso=>new Date(iso+"T12:00").toLocaleDateString(undefined,{weekday:"short",month:"short",day:"numeric"});
+  const planText=p=>`${p.kind==="initial"?"Initial":"Quarterly"} assessment ${esc(shortDate(p.due_on))}${p.start_min!=null?" at "+tm(p.start_min):""}${p.tutor_id&&cache.people[p.tutor_id]?" with "+esc(pname(cache.people[p.tutor_id])):""}`;
+  function planLine(k,canEdit){if(!plansOn())return "";const p=planOf(k.id),due=nextDue(k.id),late=due&&due<=new Date();
+    return `<p class="tag pplan">📝 ${p?`Next: <b>${planText(p)}</b>`:due?`Next quarterly assessment ${late?"was due":"is due"} by <b>${esc(due.toLocaleDateString(undefined,{month:"short",day:"numeric",year:"numeric"}))}</b>. Not scheduled yet.`:`Initial assessment not scheduled yet.`}${canEdit?` <button class="linkbtn" data-aplan="${esc(k.id)}">${p?"Change":"Schedule it"}</button>`:""}</p>`}
+  function planModal(kidId){const s=cache.byId[kidId];if(!s)return;const k=s.k,p=planOf(kidId),st=assessState(s),due=nextDue(kidId);
+    const tutors=Object.values(cache.people).filter(x=>x.role==="tutor"&&(!k.org_id||!x.org_id||x.org_id===k.org_id)).sort((a,b)=>pname(a).localeCompare(pname(b)));
+    const def=p?p.due_on:isoDay(due&&due>new Date()?due:nextOn(((new Date().getDay())%5)+1)),who=p?p.tutor_id:(k.tutor_id||(view==="tutor"?me.id:""));
+    const box=modal(`<h2>${p?"Change":"Schedule"} ${esc(k.name)}'s assessment</h2><p class="tag">${due?`The next quarterly assessment is due by ${esc(due.toLocaleDateString())}.`:"No assessment yet, so this is the initial assessment."}</p>
+      <div class="pgrid2 tight"><label class="pfield">Kind<select id="apKind"><option value="initial" ${(p?p.kind:st[0]==="none"||st[0]==="redo"?"initial":"quarterly")==="initial"?"selected":""}>Initial</option><option value="quarterly" ${(p?p.kind:st[0]==="none"||st[0]==="redo"?"initial":"quarterly")==="quarterly"?"selected":""}>Quarterly</option></select></label>
+        <label class="pfield">Given by<select id="apTutor"><option value="">Not decided</option>${tutors.map(t=>`<option value="${esc(t.id)}" ${t.id===who?"selected":""}>${esc(pname(t))}</option>`).join("")}</select></label>
+        <label class="pfield">Date<input type="date" id="apDate" value="${def}"></label><label class="pfield">Time <small>(optional)</small><input type="time" id="apTime" step="900" value="${p&&p.start_min!=null?String(Math.floor(p.start_min/60)).padStart(2,"0")+":"+String(p.start_min%60).padStart(2,"0"):""}"></label></div>
+      <label class="pfield">Note <small>(optional)</small><input id="apNote" maxlength="300" value="${esc(p&&p.note||"")}" placeholder="For example: during the usual lesson"></label>
+      <p class="acctMsg" id="apMsg"></p><div class="pbtns"><button class="btn" id="apGo">Save</button>${p?`<button class="btn ghost" id="apDel">Remove</button>`:""}<button class="btn ghost" data-cx>Cancel</button></div>`,true);
+    box.querySelector("[data-cx]").addEventListener("click",closeModal);
+    box.querySelector("#apGo").addEventListener("click",async e=>{const date=box.querySelector("#apDate").value,tv=box.querySelector("#apTime").value,m=/^(\d\d):(\d\d)/.exec(tv);if(!date){box.querySelector("#apMsg").textContent="Choose a date.";return}
+      const row={kid_id:kidId,kind:box.querySelector("#apKind").value,due_on:date,start_min:m?+m[1]*60+ +m[2]:null,tutor_id:box.querySelector("#apTutor").value||null,note:box.querySelector("#apNote").value.trim()||null};
+      e.target.disabled=true;const {error}=p?await sb().from("assess_plans").update(row).eq("id",p.id):await sb().from("assess_plans").insert(row);
+      if(error){e.target.disabled=false;box.querySelector("#apMsg").textContent=error.message;return}closeAll();toast(`Scheduled: ${k.name}, ${shortDate(date)}.`);render(true)});
+    const del=box.querySelector("#apDel");if(del)del.addEventListener("click",async()=>{const {error}=await sb().from("assess_plans").delete().eq("id",p.id);if(error){toast(error.message);return}closeAll();toast("Removed.");render(true)})}
+
   // ---------- parent: assessments, lessons and home reading on each child's card ----------
   function parentExtras(s){if(!cache.v2||!window.ASSESS)return "";const k=s.k,as=assessOf(k.id),rd=cache.readBy[k.id]||[],tasks=(cache.taskBy[k.id]||[]).filter(t=>!t.done_reading),ls=lessonsOf(k.id);
     const av=window.READER?READER.available(k.prog,tasks):[],unsigned=rd.filter(r=>!r.parent_signed_at);
     return `${ls.length?`<p class="plesson">📅 Weekly lesson${ls.length>1?"s":""}: <b>${lessonsText(ls)}</b></p>`:""}
-      <h3>Reading assessments</h3>${as.length?ASSESS.summaryHTML(as[0])+(as.length>1?`<details class="pmore"><summary>Earlier assessments (${as.length-1})</summary>${as.slice(1).map(a=>ASSESS.summaryHTML(a)).join("")}</details>`:""):`<p class="tag">No assessment yet. ${k.tutor_id?"Your tutor":"The reading center"} does a short reading assessment to plan lessons, then one every quarter to show progress.</p>`}
+      <h3>Reading assessments</h3>${planOf(k.id)?planLine(k,false):""}${as.length?ASSESS.summaryHTML(as[0])+(as.length>1?`<details class="pmore"><summary>Earlier assessments (${as.length-1})</summary>${as.slice(1).map(a=>ASSESS.summaryHTML(a)).join("")}</details>`:""):`<p class="tag">No assessment yet. ${k.tutor_id?"Your tutor":"The reading center"} does a short reading assessment to plan lessons, then one every quarter to show progress.</p>`}
       <h3>Home reading</h3>
       ${unsigned.length?`<p class="pnote warn"><b>${unsigned.length} reading${unsigned.length===1?" needs":"s need"} your sign-off.</b> Listen to the recording, then sign below.</p>`:""}
       ${av.length?`<div class="rdlist">${av.map(({s:st,task})=>`<button class="rdstory ${rd.some(r=>r.story_id===st.id)?"read":"new"}" data-read="${st.id}" data-kidr="${esc(k.id)}" ${task?`data-task="${esc(task.id)}"`:""}><b>${esc(st.title)}</b><small>${task?`Assigned by the tutor${task.note?": "+esc(task.note):""}`:"Unlocked on the quest"}</small><em>Read now ›</em></button>`).join("")}</div>`
@@ -405,7 +431,7 @@ window.PORTAL=(()=>{
     return `<h3>Weekly lessons</h3><p class="tag">${ls.length?lessonsText(ls):"Not scheduled yet."}${view==="admin"&&(ls.length||initialOf(k.id)&&initialOf(k.id).status==="approved")?` <button class="linkbtn" data-match="${esc(k.id)}">${ls.length?"Book another time":"Find a tutor and time"}</button>`:""}</p>
       <h3>Reading assessments <span class="pstatus ${st[2]}">${esc(st[1])}</span></h3>
       <div class="pbtnsrow">${!ok.length?`<button class="btn" data-assess="${esc(k.id)}" data-kind="initial">Start initial assessment</button>`:`<button class="btn ${st[0]==="due"?"":"ghost"}" data-assess="${esc(k.id)}" data-kind="quarterly">Start quarterly assessment</button>`}
-        ${view==="admin"&&sub?`<button class="btn ghost" data-areview="${esc(sub.id)}">Review and approve</button>`:""}</div>
+        ${view==="admin"&&sub?`<button class="btn ghost" data-areview="${esc(sub.id)}">Review and approve</button>`:""}</div>${planLine(k,true)}
       ${as.length?ASSESS.summaryHTML(as[0],{full:true})+(as.length>1?`<details class="pmore"><summary>Earlier assessments (${as.length-1})</summary>${as.slice(1).map(a=>ASSESS.summaryHTML(a,{full:true})).join("")}</details>`:""):""}
       <h3>Home readings</h3><div class="pbtnsrow"><button class="btn ghost" data-assign="${esc(k.id)}">Assign a home reader</button></div>
       ${tasks.length?`<p class="tag">Assigned: ${tasks.map(t=>`${esc(storyName(t.story_id))} <button class="linkbtn" data-untask="${esc(t.id)}">cancel</button>`).join(" · ")}</p>`:""}
@@ -415,13 +441,13 @@ window.PORTAL=(()=>{
   function assessTab(){const rows=cache.stats.map(s=>({s,st:assessState(s),last:assessOf(s.k.id)[0]}));
     const row=r=>`<tr data-kid="${esc(r.s.k.id)}" data-mkid="${esc(r.s.k.id)}" tabindex="0"><td><span class="pwho">${(HEROES[r.s.k.avatar]||HEROES.kyle).svg}<b>${esc(r.s.k.name)}</b></span></td><td data-l="Grade">${esc(ASSESS.gradeName(r.s.k.grade||(r.last&&r.last.grade)))}</td>
       <td data-l="Last">${r.last?`${esc(r.last.kind==="initial"?"Initial":"Quarterly")} · ${esc(new Date(r.last.given_at).toLocaleDateString())}`:"–"}</td><td data-l="Overall">${r.last&&r.last.scores&&r.last.scores.composite!=null?`<button class="linkbtn" data-metric="composite">${r.last.scores.composite}%</button>`:"–"}</td>
-      <td data-l="Need">${r.last?needTag(r.last.need):""}</td><td><span class="pstatus ${r.st[2]}">${esc(r.st[1])}</span></td>
+      <td data-l="Need">${r.last?needTag(r.last.need):""}</td><td><span class="pstatus ${r.st[2]}">${esc(r.st[1])}</span></td>${plansOn()?`<td data-l="Scheduled">${planOf(r.s.k.id)?`<button class="linkbtn" data-aplan="${esc(r.s.k.id)}">${esc(shortDate(planOf(r.s.k.id).due_on))}</button>`:`<button class="linkbtn" data-aplan="${esc(r.s.k.id)}">Schedule</button>`}</td>`:""}
       <td>${r.st[0]==="none"||r.st[0]==="redo"?`<button class="btn" data-assess="${esc(r.s.k.id)}" data-kind="initial">Start initial</button>`:r.st[0]==="wait"?(view==="admin"?`<button class="btn" data-areview="${esc(initialOf(r.s.k.id).id)}">Review</button>`:""):`<button class="btn ${r.st[0]==="due"?"":"ghost"}" data-assess="${esc(r.s.k.id)}" data-kind="quarterly">Quarterly</button>`}</td></tr>`;
-    const table=rs=>rs.length?`<div class="ptable scroll"><table class="stack"><thead><tr><th>Student</th><th>Grade</th><th>Last assessment</th><th>Overall</th><th>Need</th><th>Status</th><th></th></tr></thead><tbody>${rs.map(row).join("")}</tbody></table></div>`:`<p class="tag">None.</p>`;
+    const table=rs=>rs.length?`<div class="ptable scroll"><table class="stack"><thead><tr><th>Student</th><th>Grade</th><th>Last assessment</th><th>Overall</th><th>Need</th><th>Status</th>${plansOn()?"<th>Scheduled</th>":""}<th></th></tr></thead><tbody>${rs.map(row).join("")}</tbody></table></div>`:`<p class="tag">None.</p>`;
     const g=k=>rows.filter(r=>k.includes(r.st[0])),q=Math.floor(new Date().getMonth()/3)+1;
     const sect=(t,k)=>`<section class="ppanel"><h2>${t} <small>${g(k).length}</small></h2>${table(g(k))}</section>`;
     return `<section class="ppanel"><h2>Reading assessments</h2><p class="tag">An initial assessment when a student starts${view==="admin"?" (an admin approves it before scheduling)":", which an admin approves"}, then one each quarter so families can see the progress. It is Q${q} now. Test in use: ${esc(ASSESS.DEFS[ASSESS.current].name)}. Tap a student for their full history.</p></section>
-      ${view==="admin"?sect("Waiting for approval",["wait"]):""}${sect("Needs an initial assessment",["none","redo"])}${sect("Quarterly assessment due",["due"])}${view!=="admin"?sect("Waiting for approval",["wait"]):""}${sect("Up to date",["ok"])}`}
+      ${view==="admin"?sect("Waiting for approval",["wait"]):""}${sect("Needs an initial assessment",["none","redo"])}${sect("Quarterly assessment due",["due"])}${plansOn()?(()=>{const soon=rows.filter(r=>r.st[0]==="ok"&&!planOf(r.s.k.id)&&nextDue(r.s.k.id)&&nextDue(r.s.k.id)-new Date()<45*DAY);return soon.length?`<section class="ppanel"><h2>Coming due, not scheduled <small>${soon.length}</small></h2><p class="tag">Due by ${esc(nextDue(soon[0].s.k.id).toLocaleDateString())} for the new quarter. Tap Schedule to put each on a date.</p>${table(soon)}</section>`:""})():""}${view!=="admin"?sect("Waiting for approval",["wait"]):""}${sect("Up to date",["ok"])}`}
   function reviewAssess(a){if(!a)return;const s=cache.byId[a.kid_id];
     const box=modal(`<h2>Review ${esc(s?s.k.name:"student")}'s assessment</h2><p class="tag">Given by ${esc(pname(cache.people[a.given_by]))} · ${esc(new Date(a.given_at).toLocaleString())}</p>
       <div data-mkid="${esc(a.kid_id)}">${ASSESS.summaryHTML(a,{full:true})}</div><p class="tag">Lesson times the family can do: <b>${esc(prefText(a.preferences))}</b></p>
@@ -464,7 +490,8 @@ window.PORTAL=(()=>{
     const hours=(ti.availability||[]).filter(a=>a.d===d),blocks=(ti.blocks||[]).filter(b=>b.d===d||b.date===iso),allDay=blocks.some(b=>b.s==null);
     const lessons=tlessons(tid).filter(l=>l.weekday===d&&(!l.starts_on||l.starts_on<=iso)).sort((a,b)=>a.start_min-b.start_min)
       .map(l=>({l,off:allDay||blocks.some(b=>b.s!=null&&ovl(l.start_min,l.start_min+l.minutes,b.s,b.e))}));
-    return {d,iso,hours,blocks,lessons}}
+    const plans=(cache.plans||[]).filter(p=>!p.done_at&&p.tutor_id===tid&&p.due_on===iso).sort((a,b)=>(a.start_min??-1)-(b.start_min??-1));
+    return {d,iso,hours,blocks,lessons,plans}}
   function calBounds(tid){const ti=tinfo(tid);let a=8*60,b=17*60;(ti.availability||[]).forEach(x=>{a=Math.min(a,x.s);b=Math.max(b,x.e)});tlessons(tid).forEach(l=>{a=Math.min(a,l.start_min);b=Math.max(b,l.start_min+l.minutes)});return [Math.floor(a/60)*60,Math.ceil(b/60)*60]}
   const canEditT=tid=>tid===me.id||view==="admin";
   const PX=1.15;
@@ -479,10 +506,12 @@ window.PORTAL=(()=>{
           ${x.hours.map(a=>`<i class="tcfree" style="top:${y(a.s)}px;height:${((a.e-a.s)*PX).toFixed(1)}px"></i>`).join("")}
           ${x.blocks.map(b=>`<button class="tcblock" data-block="${esc(b.id)}" style="top:${b.s==null?0:y(b.s)}px;height:${b.s==null?ht.toFixed(1):((b.e-b.s)*PX).toFixed(1)}px"><span>${esc(b.note||"Blocked")}${b.d!=null?" ↻":""}</span></button>`).join("")}
           ${x.lessons.map(({l,off})=>`<button class="tclesson ${off?"off":""} ${cache.byId[l.kid_id]&&assessOf(l.kid_id)[0]?"n-"+esc(assessOf(l.kid_id)[0].need||""):""}" data-lesson="${esc(l.id)}" data-date="${x.iso}" style="top:${y(l.start_min)}px;height:${(l.minutes*PX-2).toFixed(1)}px" title="${esc(kidName(l.kid_id))}, ${tm(l.start_min)}${off?" (off: blocked)":""}"><b>${tm(l.start_min)}</b> <span>${esc(kidName(l.kid_id))}</span></button>`).join("")}
+          ${x.plans.map((p,i)=>`<button class="tcplan" data-aplan="${esc(p.kid_id)}" style="top:${p.start_min!=null?y(p.start_min):(i*20)}px;height:${p.start_min!=null?(45*PX-2).toFixed(1):18}px" title="Assessment: ${esc(kidName(p.kid_id))}">📝 ${p.start_min!=null?`<b>${tm(p.start_min)}</b> `:""}${esc(kidName(p.kid_id))}</button>`).join("")}
           ${x.iso===today&&nm>=H0&&nm<=H1?`<i class="tcnow" style="top:${y(nm)}px"></i>`:""}
         </div></div>`}).join("")}</div>`}
   function agenda(tid){const x=dayInfo(tid,cal.day);
     const items=x.lessons.map(({l,off})=>({s:l.start_min,html:`<li class="${off?"off":""}" data-lesson="${esc(l.id)}" data-date="${x.iso}"><b>${tm(l.start_min)}–${tm(l.start_min+l.minutes)}</b><span>${esc(kidName(l.kid_id))}${off?" · off (blocked)":""}</span>${cache.byId[l.kid_id]&&assessOf(l.kid_id)[0]?needTag(assessOf(l.kid_id)[0].need):""}</li>`}))
+      .concat(x.plans.map(p=>({s:p.start_min??-1,html:`<li class="pln" data-aplan="${esc(p.kid_id)}"><b>${p.start_min!=null?tm(p.start_min):"Any time"}</b><span>📝 ${p.kind==="initial"?"Initial":"Quarterly"} assessment: ${esc(kidName(p.kid_id))}</span></li>`})))
       .concat(x.blocks.map(b=>({s:b.s==null?-1:b.s,html:`<li class="blk" data-block="${esc(b.id)}"><b>${b.s==null?"All day":`${tm(b.s)}–${tm(b.e)}`}</b><span>Blocked${b.note?": "+esc(b.note):""}${b.d!=null?" (every week)":""}</span></li>`}))).sort((a,b)=>a.s-b.s);
     const free=x.hours.reduce((a,h)=>a+(h.e-h.s),0)-x.lessons.reduce((a,o)=>a+o.l.minutes,0);
     return `<aside class="tcagenda"><h3>${esc(longDate(cal.day))}</h3><p class="tag">${x.hours.length?`Working ${x.hours.map(h=>`${tm(h.s)}–${tm(h.e)}`).join(", ")} · ${x.lessons.length} lesson${x.lessons.length===1?"":"s"}`:"Not a working day"}</p>
@@ -510,7 +539,8 @@ window.PORTAL=(()=>{
     box.querySelectorAll(".tcalday header").forEach((h,i)=>h.addEventListener("click",()=>{cal.day=fromIso(h.nextElementSibling.dataset.date);cal.view="day";repaintCal()}));
     box.querySelectorAll(".tcalcol").forEach(c=>c.addEventListener("click",e=>{if(e.target.closest("button"))return;const r=c.getBoundingClientRect(),m=+c.dataset.h0+Math.floor((e.clientY-r.top)/PX/15)*15;slotMenu(cal.tutor,c.dataset.date,m)}));
     box.querySelectorAll("[data-lesson]").forEach(b=>b.addEventListener("click",e=>{e.stopPropagation();lessonMenu(b.dataset.lesson,b.dataset.date)}));
-    box.querySelectorAll("[data-block]").forEach(b=>b.addEventListener("click",e=>{e.stopPropagation();blockMenu(cal.tutor,b.dataset.block)}))}
+    box.querySelectorAll("[data-block]").forEach(b=>b.addEventListener("click",e=>{e.stopPropagation();blockMenu(cal.tutor,b.dataset.block)}));
+    box.querySelectorAll("[data-aplan]").forEach(b=>b.addEventListener("click",e=>{e.stopPropagation();planModal(b.dataset.aplan)}))}
   async function saveTI(tid,patch){const row=Object.assign({},TDEF,cache.tinfo[tid]||{},patch,{tutor_id:tid,updated_at:new Date().toISOString()});
     const clean={tutor_id:tid,availability:row.availability,blocks:row.blocks,needs:row.needs,max_students:row.max_students,lesson_min:row.lesson_min,about:row.about||null,updated_at:row.updated_at};
     const {error}=await sb().from("tutor_info").upsert(clean);if(error){toast(/blocks/.test(error.message)?"Blocked times need the latest database update (run supabase/orgs.sql again).":"Could not save: "+error.message);return false}
@@ -638,6 +668,14 @@ window.PORTAL=(()=>{
         ${ready.length?`<div class="ptable scroll"><table class="stack"><thead><tr><th>Student</th><th>Need</th><th>Family's times</th><th>Best match</th><th></th></tr></thead><tbody>${ready.map(s=>{const i=initialOf(s.k.id),best=rankTutors(s)[0];return `<tr data-kid="${esc(s.k.id)}" tabindex="0"><td><span class="pwho">${(HEROES[s.k.avatar]||HEROES.kyle).svg}<b>${esc(s.k.name)}</b></span></td><td data-l="Need">${needTag(i.need)}</td><td data-l="Times">${esc(prefText(i.preferences))}</td><td data-l="Best match">${best&&best.score?`${esc(pname(best.t))} <small class="tag">(${best.score})</small>`:`<span class="tag">No tutor with open times</span>`}</td><td><button class="btn" data-match="${esc(s.k.id)}">Find a tutor</button></td></tr>`}).join("")}</tbody></table></div>`:`<p class="tag">Nobody is waiting.</p>`}</section>
       <section class="ppanel"><h2>Tutor availability <small>${tutors.length}</small></h2>${tutors.length?`<div class="ptable scroll"><table class="stack"><thead><tr><th>Tutor</th>${me.is_super&&!orgFilter?"<th>Organization</th>":""}<th>Teaches</th><th>Students</th><th>Lessons a week</th><th>Hours booked</th><th>Open lesson times</th><th></th></tr></thead><tbody>${tutors.map(t=>{const ti=cache.tinfo[t.id],n=cache.kids.filter(k=>k.tutor_id===t.id).length,ls=tlessons(t.id),free=ti?(ti.availability||[]).reduce((a,x)=>a+(x.e-x.s),0)/60:0,bk=ls.reduce((a,l)=>a+l.minutes,0)/60;
           return `<tr><td><b>${esc(pname(t))}</b></td>${me.is_super&&!orgFilter?`<td data-l="Organization">${esc(orgName(t.org_id))}</td>`:""}<td data-l="Teaches">${ti?ti.needs.map(needTag).join(" "):`<span class="tag">Not set up yet</span>`}</td><td data-l="Students">${n}${ti?` of ${ti.max_students}`:""}</td><td data-l="Lessons a week">${ls.length}</td><td data-l="Hours booked">${ti?`${Math.round(bk*10)/10} of ${Math.round(free*10)/10}`:"–"}</td><td data-l="Open times">${ti?spread(freeSlots(t)).length:"–"}</td><td><button class="linkbtn" data-tcal="${esc(t.id)}">Calendar</button></td></tr>`}).join("")}</tbody></table></div><p class="tag small">Tutors set their own hours and blocked times on their My schedule tab. You can change them here with Edit hours or by tapping the calendar.</p>`:`<p class="tag">No tutors yet.</p>`}</section>`}
+
+  // ---------- Ask: questions about the data (chat.js) ----------
+  function askTab(){if(!window.ASKBOT)return `<section class="pempty"><h2>Ask is loading</h2><p class="tag">Reload the page if this stays.</p></section>`;
+    later(b=>ASKBOT.wire(b.querySelector("#askPanel"),askCtx()));return `<section class="ppanel askpanel" id="askPanel">${ASKBOT.html(askCtx())}</section>`}
+  function askCtx(){return {cache,me,view,orgFilter,DAY,
+    H:{esc,pname,tm,DAYN,isoDay,assessOf,initialOf,assessState,lessonsOf,tinfo,needTag,nextDue,planOf,plansOn,shortDate,ago,STATUS,
+      detail,planModal,matchTutors:id=>matchTutors(cache.byId[id]),
+      openCal(tid,iso){tab="schedule";document.querySelectorAll("#dash .ptabs button").forEach(x=>x.classList.toggle("on",x.dataset.tab==="schedule"));cal.tutor=tid;if(iso){cal.day=new Date(iso+"T12:00");cal.view="day"}render();setTimeout(()=>{const p=document.getElementById("tcalPanel");if(p)p.scrollIntoView({behavior:"smooth",block:"start"})},50)}}}}
 
   // ---------- organizations (MOR super admin) ----------
   function adminOrgs(){const orgs=cache.orgs||[],people=Object.values(cache.people),t7=now()-7*DAY;
