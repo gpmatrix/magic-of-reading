@@ -347,7 +347,9 @@ window.PORTAL=(()=>{
   const isoDay=d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
   const assessOf=id=>(cache.assessBy&&cache.assessBy[id]||[]).filter(a=>a.status!=="returned");
   const initialOf=id=>(cache.assessBy&&cache.assessBy[id]||[]).find(a=>a.kind==="initial");
-  const lessonOf=id=>(cache.lessonBy&&cache.lessonBy[id]||[])[0];
+  const lessonsOf=id=>((cache.lessonBy&&cache.lessonBy[id])||[]).slice().sort((a,b)=>a.weekday-b.weekday||a.start_min-b.start_min);
+  const lessonsTextPlain=ls=>ls.map(l=>`${DAYN[l.weekday]}s at ${tm(l.start_min)}`).join(" and ");
+  const lessonsText=ls=>{const by={};ls.forEach(l=>(by[l.tutor_id]=by[l.tutor_id]||[]).push(l));return Object.entries(by).map(([t,g])=>`${lessonsTextPlain(g)} (${g[0].minutes} min) with ${esc(pname(cache.people[t]))}`).join("; ")};
   const needTag=n=>n&&window.ASSESS&&ASSESS.NEEDS[n]?`<span class="pneed ${esc(n)}">${esc(ASSESS.NEEDS[n][0])}</span>`:"";
   const prefText=p=>!p||(!p.days||!p.days.length)&&(!p.parts||!p.parts.length)?"No times given":`${(p.days||[]).map(d=>ASSESS.DAYS[d]).join(", ")||"Any day"} · ${(p.parts||[]).map(k=>(ASSESS.PARTS.find(x=>x[0]===k)||[k,k])[1]).join(", ")||"any time"}`;
   const lessonText=l=>l?`${DAYN[l.weekday]}s at ${tm(l.start_min)} (${l.minutes} min) with ${esc(pname(cache.people[l.tutor_id]))}`:"";
@@ -388,9 +390,9 @@ window.PORTAL=(()=>{
     wireMetrics(root)}
 
   // ---------- parent: assessments, lessons and home reading on each child's card ----------
-  function parentExtras(s){if(!cache.v2||!window.ASSESS)return "";const k=s.k,as=assessOf(k.id),rd=cache.readBy[k.id]||[],tasks=(cache.taskBy[k.id]||[]).filter(t=>!t.done_reading),l=lessonOf(k.id);
+  function parentExtras(s){if(!cache.v2||!window.ASSESS)return "";const k=s.k,as=assessOf(k.id),rd=cache.readBy[k.id]||[],tasks=(cache.taskBy[k.id]||[]).filter(t=>!t.done_reading),ls=lessonsOf(k.id);
     const av=window.READER?READER.available(k.prog,tasks):[],unsigned=rd.filter(r=>!r.parent_signed_at);
-    return `${l?`<p class="plesson">📅 Weekly lesson: <b>${lessonText(l)}</b></p>`:""}
+    return `${ls.length?`<p class="plesson">📅 Weekly lesson${ls.length>1?"s":""}: <b>${lessonsText(ls)}</b></p>`:""}
       <h3>Reading assessments</h3>${as.length?ASSESS.summaryHTML(as[0])+(as.length>1?`<details class="pmore"><summary>Earlier assessments (${as.length-1})</summary>${as.slice(1).map(a=>ASSESS.summaryHTML(a)).join("")}</details>`:""):`<p class="tag">No assessment yet. ${k.tutor_id?"Your tutor":"The reading center"} does a short reading assessment to plan lessons, then one every quarter to show progress.</p>`}
       <h3>Home reading</h3>
       ${unsigned.length?`<p class="pnote warn"><b>${unsigned.length} reading${unsigned.length===1?" needs":"s need"} your sign-off.</b> Listen to the recording, then sign below.</p>`:""}
@@ -399,8 +401,8 @@ window.PORTAL=(()=>{
       ${rd.length?`<ul class="prds">${rd.slice(0,5).map(r=>readingItem(r,{sign:true})).join("")}</ul>`:""}`}
 
   // ---------- detail extras for tutors and admins ----------
-  function detailExtras(s){if(!cache.v2||!window.ASSESS)return "";const k=s.k,as=cache.assessBy[k.id]||[],ok=assessOf(k.id),rd=cache.readBy[k.id]||[],tasks=(cache.taskBy[k.id]||[]).filter(t=>!t.done_reading),l=lessonOf(k.id),st=assessState(s),sub=as.find(a=>a.status==="submitted"&&a.kind==="initial");
-    return `<h3>Weekly lesson</h3><p class="tag">${l?lessonText(l):view==="admin"&&initialOf(k.id)&&initialOf(k.id).status==="approved"?`Not scheduled yet. <button class="linkbtn" data-match="${esc(k.id)}">Find a tutor and time</button>`:"Not scheduled yet."}</p>
+  function detailExtras(s){if(!cache.v2||!window.ASSESS)return "";const k=s.k,as=cache.assessBy[k.id]||[],ok=assessOf(k.id),rd=cache.readBy[k.id]||[],tasks=(cache.taskBy[k.id]||[]).filter(t=>!t.done_reading),ls=lessonsOf(k.id),st=assessState(s),sub=as.find(a=>a.status==="submitted"&&a.kind==="initial");
+    return `<h3>Weekly lessons</h3><p class="tag">${ls.length?lessonsText(ls):"Not scheduled yet."}${view==="admin"&&(ls.length||initialOf(k.id)&&initialOf(k.id).status==="approved")?` <button class="linkbtn" data-match="${esc(k.id)}">${ls.length?"Book another time":"Find a tutor and time"}</button>`:""}</p>
       <h3>Reading assessments <span class="pstatus ${st[2]}">${esc(st[1])}</span></h3>
       <div class="pbtnsrow">${!ok.length?`<button class="btn" data-assess="${esc(k.id)}" data-kind="initial">Start initial assessment</button>`:`<button class="btn ${st[0]==="due"?"":"ghost"}" data-assess="${esc(k.id)}" data-kind="quarterly">Start quarterly assessment</button>`}
         ${view==="admin"&&sub?`<button class="btn ghost" data-areview="${esc(sub.id)}">Review and approve</button>`:""}</div>
@@ -444,71 +446,198 @@ window.PORTAL=(()=>{
     box.querySelector("#asGo").addEventListener("click",async e=>{e.target.disabled=true;const {error}=await sb().from("reading_tasks").insert({kid_id:box.querySelector("#asKid").value,story_id:box.querySelector("#asStory").value,note:box.querySelector("#asNote").value.trim()||null});
       if(error){e.target.disabled=false;box.querySelector("#asMsg").textContent=error.message;return}closeAll();toast("Assigned.");render(true)})}
 
-  // ---------- schedules ----------
-  const TDEF={availability:[],needs:["low","moderate","high","intensive"],max_students:15,lesson_min:45,about:""};
+  // ---------- schedules and tutor calendars ----------
+  const TDEF={availability:[],blocks:[],needs:["low","moderate","high","intensive"],max_students:15,lesson_min:45,about:""};
   const kidName=id=>cache.byId[id]?cache.byId[id].k.name:"Student";
-  function weekGrid(avail,lessons){const H0=7*60,H1=21*60,pos=m=>((Math.max(H0,Math.min(H1,m))-H0)/(H1-H0)*100).toFixed(2),ht=(a,b)=>(pos(b)-pos(a)).toFixed(2);
-    return `<div class="pweek7"><div class="pw7hours">${[8,10,12,14,16,18,20].map(h=>`<span style="top:${pos(h*60)}%">${tm(h*60)}</span>`).join("")}</div>${[1,2,3,4,5,6,0].map(d=>`<div class="pw7day"><b>${ASSESS.DAYS[d]}</b><div class="pw7col">
-      ${avail.filter(a=>a.d===d).map(a=>`<i class="pw7free" style="top:${pos(a.s)}%;height:${ht(a.s,a.e)}%" title="Free ${tm(a.s)} to ${tm(a.e)}"></i>`).join("")}
-      ${lessons.filter(l=>l.weekday===d).map(l=>`<i class="pw7les" style="top:${pos(l.start_min)}%;height:${ht(l.start_min,l.start_min+l.minutes)}%" title="${esc(kidName(l.kid_id))} ${tm(l.start_min)}"><span>${esc(kidName(l.kid_id))}</span></i>`).join("")}</div></div>`).join("")}</div>
-      <p class="tag small"><span class="pw7key free"></span> free time · <span class="pw7key les"></span> booked lesson</p>`}
   const toMin=v=>{const m=/^(\d{1,2}):(\d{2})/.exec(v||"");return m?+m[1]*60+ +m[2]:null},toTime=m=>String(Math.floor(m/60)).padStart(2,"0")+":"+String(m%60).padStart(2,"0");
-  function tutorSchedule(){const ti=Object.assign({},TDEF,cache.tinfo[me.id]||{}),mine=(cache.lessons||[]).filter(l=>l.tutor_id===me.id).sort((a,b)=>a.weekday-b.weekday||a.start_min-b.start_min);
-    const rows=(ti.availability||[]).map(a=>Object.assign({},a));
-    later(b=>{const box=b.querySelector("#tsRows");
-      const paint=()=>{box.innerHTML=rows.length?rows.map((r,i)=>`<div class="tsrow"><select data-i="${i}" data-k="d" aria-label="Day">${[1,2,3,4,5,6,0].map(d=>`<option value="${d}" ${r.d===d?"selected":""}>${DAYN[d]}</option>`).join("")}</select><label>from <input type="time" step="900" data-i="${i}" data-k="s" value="${toTime(r.s)}"></label><label>to <input type="time" step="900" data-i="${i}" data-k="e" value="${toTime(r.e)}"></label><button class="linkbtn" data-rm="${i}">Remove</button></div>`).join(""):`<p class="tag">No times yet. Add the hours you can teach each week.</p>`;
-        box.querySelectorAll("[data-k]").forEach(x=>x.addEventListener("change",()=>{const r=rows[+x.dataset.i];if(x.dataset.k==="d")r.d=+x.value;else{const m=toMin(x.value);if(m!=null)r[x.dataset.k]=m}}));
-        box.querySelectorAll("[data-rm]").forEach(x=>x.addEventListener("click",()=>{rows.splice(+x.dataset.rm,1);paint()}))};paint();
-      b.querySelector("#tsAdd").addEventListener("click",()=>{const l=rows[rows.length-1];rows.push(l?{d:l.d===6?1:l.d+1,s:l.s,e:l.e}:{d:1,s:15*60,e:18*60});paint()});
-      b.querySelector("#tsSave").addEventListener("click",async e=>{const out=b.querySelector("#tsMsg");if(rows.find(r=>!(r.e>r.s))){out.textContent="Each time needs an end after its start.";return}
+  const tinfo=id=>Object.assign({},TDEF,cache.tinfo[id]||{});
+  const tlessons=id=>(cache.lessons||[]).filter(l=>l.tutor_id===id);
+  const ovl=(a,b,c,d)=>a<d&&c<b;
+  const mondayOf=d=>{const x=new Date(d);x.setHours(12,0,0,0);x.setDate(x.getDate()-((x.getDay()+6)%7));return x};
+  const addDays=(d,n)=>{const x=new Date(d);x.setHours(12,0,0,0);x.setDate(x.getDate()+n);return x};
+  const fromIso=s=>new Date(s+"T12:00");
+  const longDate=d=>d.toLocaleDateString(undefined,{weekday:"long",month:"long",day:"numeric"});
+  const blockText=b=>`${b.date?fromIso(b.date).toLocaleDateString(undefined,{weekday:"short",month:"short",day:"numeric"}):"Every "+DAYN[b.d]}${b.s==null?" · all day":` · ${tm(b.s)} to ${tm(b.e)}`}`;
+  let cal={tutor:null,view:"week",day:null},calTutors=[];
+  // everything on one tutor's calendar for one date
+  function dayInfo(tid,date){const d=date.getDay(),iso=isoDay(date),ti=tinfo(tid);
+    const hours=(ti.availability||[]).filter(a=>a.d===d),blocks=(ti.blocks||[]).filter(b=>b.d===d||b.date===iso),allDay=blocks.some(b=>b.s==null);
+    const lessons=tlessons(tid).filter(l=>l.weekday===d&&(!l.starts_on||l.starts_on<=iso)).sort((a,b)=>a.start_min-b.start_min)
+      .map(l=>({l,off:allDay||blocks.some(b=>b.s!=null&&ovl(l.start_min,l.start_min+l.minutes,b.s,b.e))}));
+    return {d,iso,hours,blocks,lessons}}
+  function calBounds(tid){const ti=tinfo(tid);let a=8*60,b=17*60;(ti.availability||[]).forEach(x=>{a=Math.min(a,x.s);b=Math.max(b,x.e)});tlessons(tid).forEach(l=>{a=Math.min(a,l.start_min);b=Math.max(b,l.start_min+l.minutes)});return [Math.floor(a/60)*60,Math.ceil(b/60)*60]}
+  const canEditT=tid=>tid===me.id||view==="admin";
+  const PX=1.15;
+  function calBody(tid){const [H0,H1]=calBounds(tid),ht=(H1-H0)*PX,y=m=>((m-H0)*PX).toFixed(1),today=isoDay(new Date());
+    let days=cal.view==="week"?[...Array(7)].map((_,i)=>addDays(mondayOf(cal.day),i)):[cal.day];
+    if(cal.view==="week")days=days.filter(dt=>{const x=dayInfo(tid,dt);return dt.getDay()%6!==0||x.hours.length||x.lessons.length});
+    const hrs=[];for(let m=H0;m<=H1;m+=60)hrs.push(m);
+    const now=new Date(),nm=now.getHours()*60+now.getMinutes();
+    return `<div class="tcal ${cal.view}"><div class="tcaltimes" style="height:${ht}px">${hrs.map(m=>`<span style="top:${y(m)}px">${tm(m)}</span>`).join("")}</div>
+      ${days.map(dt=>{const x=dayInfo(tid,dt);return `<div class="tcalday ${x.iso===today?"today":""}"><header><b>${esc(dt.toLocaleDateString(undefined,{weekday:"short"}))}</b><span>${esc(dt.toLocaleDateString(undefined,{month:"short",day:"numeric"}))}</span></header>
+        <div class="tcalcol" data-date="${x.iso}" data-h0="${H0}" style="height:${ht}px;background-size:100% ${60*PX}px" title="Tap an open time">
+          ${x.hours.map(a=>`<i class="tcfree" style="top:${y(a.s)}px;height:${((a.e-a.s)*PX).toFixed(1)}px"></i>`).join("")}
+          ${x.blocks.map(b=>`<button class="tcblock" data-block="${esc(b.id)}" style="top:${b.s==null?0:y(b.s)}px;height:${b.s==null?ht.toFixed(1):((b.e-b.s)*PX).toFixed(1)}px"><span>${esc(b.note||"Blocked")}${b.d!=null?" ↻":""}</span></button>`).join("")}
+          ${x.lessons.map(({l,off})=>`<button class="tclesson ${off?"off":""} ${cache.byId[l.kid_id]&&assessOf(l.kid_id)[0]?"n-"+esc(assessOf(l.kid_id)[0].need||""):""}" data-lesson="${esc(l.id)}" data-date="${x.iso}" style="top:${y(l.start_min)}px;height:${(l.minutes*PX-2).toFixed(1)}px" title="${esc(kidName(l.kid_id))}, ${tm(l.start_min)}${off?" (off: blocked)":""}"><b>${tm(l.start_min)}</b> <span>${esc(kidName(l.kid_id))}</span></button>`).join("")}
+          ${x.iso===today&&nm>=H0&&nm<=H1?`<i class="tcnow" style="top:${y(nm)}px"></i>`:""}
+        </div></div>`}).join("")}</div>`}
+  function agenda(tid){const x=dayInfo(tid,cal.day);
+    const items=x.lessons.map(({l,off})=>({s:l.start_min,html:`<li class="${off?"off":""}" data-lesson="${esc(l.id)}" data-date="${x.iso}"><b>${tm(l.start_min)}–${tm(l.start_min+l.minutes)}</b><span>${esc(kidName(l.kid_id))}${off?" · off (blocked)":""}</span>${cache.byId[l.kid_id]&&assessOf(l.kid_id)[0]?needTag(assessOf(l.kid_id)[0].need):""}</li>`}))
+      .concat(x.blocks.map(b=>({s:b.s==null?-1:b.s,html:`<li class="blk" data-block="${esc(b.id)}"><b>${b.s==null?"All day":`${tm(b.s)}–${tm(b.e)}`}</b><span>Blocked${b.note?": "+esc(b.note):""}${b.d!=null?" (every week)":""}</span></li>`}))).sort((a,b)=>a.s-b.s);
+    const free=x.hours.reduce((a,h)=>a+(h.e-h.s),0)-x.lessons.reduce((a,o)=>a+o.l.minutes,0);
+    return `<aside class="tcagenda"><h3>${esc(longDate(cal.day))}</h3><p class="tag">${x.hours.length?`Working ${x.hours.map(h=>`${tm(h.s)}–${tm(h.e)}`).join(", ")} · ${x.lessons.length} lesson${x.lessons.length===1?"":"s"}`:"Not a working day"}</p>
+      ${items.length?`<ul>${items.map(i=>i.html).join("")}</ul>`:`<p class="tag">Nothing booked.</p>`}${x.hours.length?`<p class="tag small">About ${Math.max(0,Math.round(free/6)/10)} hours open.</p>`:""}</aside>`}
+  function calInner(){const tid=cal.tutor,t=cache.people[tid],ti=tinfo(tid),ls=tlessons(tid);
+    const ws=mondayOf(cal.day),we=addDays(ws,6),label=cal.view==="week"?`${ws.toLocaleDateString(undefined,{month:"short",day:"numeric"})} – ${we.toLocaleDateString(undefined,{month:"short",day:"numeric",year:"numeric"})}`:longDate(cal.day);
+    const hrs=(ti.availability||[]).reduce((a,x)=>a+(x.e-x.s),0)/60,booked=ls.reduce((a,l)=>a+l.minutes,0)/60,students=new Set(ls.map(l=>l.kid_id)).size;
+    const orgs=cache.orgs||[],grouped=me.is_super&&orgs.length>1&&!orgFilter;
+    const opt=id=>`<option value="${esc(id)}" ${id===tid?"selected":""}>${esc(pname(cache.people[id]))}</option>`;
+    const picker=calTutors.length>1?`<select id="tcTutor" aria-label="Tutor">${grouped?orgs.map(o=>{const ids=calTutors.filter(id=>cache.people[id].org_id===o.id);return ids.length?`<optgroup label="${esc(o.name)}">${ids.map(opt).join("")}</optgroup>`:""}).join("")+calTutors.filter(id=>!orgs.some(o=>o.id===cache.people[id].org_id)).map(opt).join(""):calTutors.map(opt).join("")}</select>`:"";
+    return `<div class="psecthead"><div><h2>${view==="tutor"?"My calendar":"Tutor calendars"}</h2><p class="tag">${esc(pname(t))}${view==="admin"&&me.is_super&&t&&orgs.find(o=>o.id===t.org_id)?" · "+esc(orgs.find(o=>o.id===t.org_id).name):""} · ${ls.length} lesson${ls.length===1?"":"s"} a week · ${students} student${students===1?"":"s"} · ${Math.round(booked*10)/10} of ${Math.round(hrs*10)/10} hours booked</p></div>
+      <div class="tcalbar">${picker}<div class="pseg">${[["week","Week"],["day","Day"]].map(([k,n])=>`<button data-cv="${k}" class="${cal.view===k?"on":""}">${n}</button>`).join("")}</div>
+        <button class="btn ghost tcnav" data-cnav="-1" aria-label="Back">‹</button><button class="btn ghost" data-cnav="0">Today</button><button class="btn ghost tcnav" data-cnav="1" aria-label="Forward">›</button>${view==="admin"?`<button class="btn ghost" id="tcHours">Edit hours</button>`:""}</div></div>
+      <p class="tclabel"><b>${esc(label)}</b> <span class="tag small">${view==="admin"?"Tap an open time to book a student or block it. Tap a lesson to see or end it.":"Tap a time to block it off. Tap a block to remove it."}</span></p>
+      <div class="tcalwrap ${cal.view}">${calBody(tid)}${cal.view==="day"?agenda(tid):""}</div>
+      <p class="tag small tckey"><i class="k free"></i> working hours <i class="k les"></i> lesson <i class="k off"></i> lesson off that day <i class="k blk"></i> blocked (↻ every week)</p>`}
+  function calendarPanel(){if(!cal.day)cal.day=addDays(new Date(),0);if(!calTutors.includes(cal.tutor))cal.tutor=calTutors[0]||null;if(!cal.tutor)return "";
+    later(b=>wireCal(b.querySelector("#tcalPanel")));return `<section class="ppanel tcalpanel" id="tcalPanel">${calInner()}</section>`}
+  function repaintCal(){const box=document.getElementById("tcalPanel");if(box){box.innerHTML=calInner();wireCal(box)}}
+  function wireCal(box){if(!box)return;
+    const sel=box.querySelector("#tcTutor");if(sel)sel.addEventListener("change",()=>{cal.tutor=sel.value;repaintCal()});
+    box.querySelectorAll("[data-cv]").forEach(b=>b.addEventListener("click",()=>{cal.view=b.dataset.cv;repaintCal()}));
+    box.querySelectorAll("[data-cnav]").forEach(b=>b.addEventListener("click",()=>{const n=+b.dataset.cnav;cal.day=n?addDays(cal.day,n*(cal.view==="week"?7:1)):addDays(new Date(),0);repaintCal()}));
+    const hb=box.querySelector("#tcHours");if(hb)hb.addEventListener("click",()=>hoursModal(cal.tutor));
+    box.querySelectorAll(".tcalday header").forEach((h,i)=>h.addEventListener("click",()=>{cal.day=fromIso(h.nextElementSibling.dataset.date);cal.view="day";repaintCal()}));
+    box.querySelectorAll(".tcalcol").forEach(c=>c.addEventListener("click",e=>{if(e.target.closest("button"))return;const r=c.getBoundingClientRect(),m=+c.dataset.h0+Math.floor((e.clientY-r.top)/PX/15)*15;slotMenu(cal.tutor,c.dataset.date,m)}));
+    box.querySelectorAll("[data-lesson]").forEach(b=>b.addEventListener("click",e=>{e.stopPropagation();lessonMenu(b.dataset.lesson,b.dataset.date)}));
+    box.querySelectorAll("[data-block]").forEach(b=>b.addEventListener("click",e=>{e.stopPropagation();blockMenu(cal.tutor,b.dataset.block)}))}
+  async function saveTI(tid,patch){const row=Object.assign({},TDEF,cache.tinfo[tid]||{},patch,{tutor_id:tid,updated_at:new Date().toISOString()});
+    const clean={tutor_id:tid,availability:row.availability,blocks:row.blocks,needs:row.needs,max_students:row.max_students,lesson_min:row.lesson_min,about:row.about||null,updated_at:row.updated_at};
+    const {error}=await sb().from("tutor_info").upsert(clean);if(error){toast(/blocks/.test(error.message)?"Blocked times need the latest database update (run supabase/orgs.sql again).":"Could not save: "+error.message);return false}
+    cache.tinfo[tid]=clean;return true}
+  // what's wrong with booking this student at this time? [{t, hard}]
+  function conflicts(tid,kid,d,iso,at,len){const out=[],ti=tinfo(tid);if(at==null)return out;
+    if(tlessons(tid).some(l=>l.weekday===d&&ovl(at,at+len,l.start_min,l.start_min+l.minutes)))out.push({t:"The tutor already has a lesson then.",hard:true});
+    if((ti.blocks||[]).some(b=>b.d===d&&(b.s==null||ovl(at,at+len,b.s,b.e))))out.push({t:"The tutor blocks this time every week.",hard:true});
+    if(kid&&lessonsOf(kid).some(l=>l.weekday===d&&ovl(at,at+len,l.start_min,l.start_min+l.minutes)))out.push({t:"This student already has a lesson then.",hard:true});
+    if(!(ti.availability||[]).some(a=>a.d===d&&at>=a.s&&at+len<=a.e))out.push({t:"This is outside the tutor's working hours.",hard:false});
+    if((ti.blocks||[]).some(b=>b.date===iso&&(b.s==null||ovl(at,at+len,b.s,b.e))))out.push({t:"The tutor is off on this date, so the first lesson will be skipped.",hard:false});
+    const s=kid&&cache.byId[kid];if(s&&s.k.tutor_id&&s.k.tutor_id!==tid)out.push({t:`${s.k.name}'s tutor will change from ${pname(cache.people[s.k.tutor_id])} to ${pname(cache.people[tid])}.`,hard:false});
+    if(s&&!s.k.tutor_id||s&&s.k.tutor_id!==tid){const n=cache.kids.filter(k=>k.tutor_id===tid).length;if(n>=ti.max_students)out.push({t:`The tutor already has ${n} students (their limit is ${ti.max_students}).`,hard:false})}
+    return out}
+  function blockFormHTML(d,iso,min){return `<div class="tcblk"><div class="pseg"><label><input type="radio" name="blKind" value="date" checked> One day</label><label><input type="radio" name="blKind" value="week"> Every week</label></div>
+      <div class="pgrid2 tight"><label class="pfield" data-bk="date">Date<input type="date" class="blDate" value="${iso}"></label><label class="pfield" data-bk="week" hidden>Day<select class="blDay">${[1,2,3,4,5,6,0].map(x=>`<option value="${x}" ${x===d?"selected":""}>${DAYN[x]}</option>`).join("")}</select></label></div>
+      <label class="rdcheck"><input type="checkbox" class="blAll"> All day</label>
+      <div class="pgrid2 tight blTimes"><label class="pfield">From<input type="time" step="900" class="blS" value="${toTime(min)}"></label><label class="pfield">To<input type="time" step="900" class="blE" value="${toTime(Math.min(1439,min+60))}"></label></div>
+      <label class="pfield">Note <small>(optional)</small><input class="blNote" maxlength="60" placeholder="Lunch, holiday, training…"></label><p class="acctMsg blMsg"></p></div>`}
+  function wireBlockForm(f){const kind=()=>f.querySelector("[name=blKind]:checked").value;
+    f.querySelectorAll("[name=blKind]").forEach(r=>r.addEventListener("change",()=>f.querySelectorAll("[data-bk]").forEach(x=>x.hidden=x.dataset.bk!==kind())));
+    f.querySelector(".blAll").addEventListener("change",e=>f.querySelector(".blTimes").hidden=e.target.checked);
+    return ()=>{const b={id:Math.random().toString(36).slice(2,10)},note=f.querySelector(".blNote").value.trim();if(note)b.note=note;
+      if(kind()==="date"){const v=f.querySelector(".blDate").value;if(!v)return "Choose a date.";b.date=v}else b.d=+f.querySelector(".blDay").value;
+      if(!f.querySelector(".blAll").checked){const s=toMin(f.querySelector(".blS").value),e=toMin(f.querySelector(".blE").value);if(s==null||e==null||e<=s)return "The end time must be after the start time.";b.s=s;b.e=e}
+      return b}}
+  async function addBlock(tid,b){const ok=await saveTI(tid,{blocks:(tinfo(tid).blocks||[]).concat(b)});if(ok){const hit=tlessons(tid).filter(l=>(b.d!=null?l.weekday===b.d:l.weekday===fromIso(b.date).getDay())&&(b.s==null||ovl(l.start_min,l.start_min+l.minutes,b.s,b.e))).length;
+      toast(hit?`Blocked. ${hit} lesson${hit===1?" falls":"s fall"} in that time and show${hit===1?"s":""} as off.`:"Blocked.")}return ok}
+  function slotMenu(tid,iso,min){const date=fromIso(iso),d=date.getDay(),ti=tinfo(tid),t=cache.people[tid],canBook=view==="admin";
+    const kids=cache.stats.filter(s=>!t||!t.org_id||!s.k.org_id||s.k.org_id===t.org_id).sort((a,b)=>lessonsOf(a.k.id).length-lessonsOf(b.k.id).length||a.k.name.localeCompare(b.k.name));
+    const mine=kids.filter(s=>s.k.tutor_id===tid),other=kids.filter(s=>s.k.tutor_id!==tid),lc=id=>lessonsOf(id).length;
+    const opt=s=>`<option value="${esc(s.k.id)}">${esc(s.k.name)} · ${lc(s.k.id)} lesson${lc(s.k.id)===1?"":"s"} a week</option>`;
+    const box=modal(`<h2>${esc(longDate(date))}</h2><p class="tag">${esc(pname(t))} · ${tm(min)}</p>
+      ${canBook?`<section class="tcmenu" id="bkSec"><h3>Book a weekly lesson</h3>
+        <label class="pfield">Student<select id="bkKid"><option value="">Choose a student…</option>${mine.length?`<optgroup label="${esc(pname(t))}'s students">${mine.map(opt).join("")}</optgroup>`:""}${other.length?`<optgroup label="Other students">${other.map(opt).join("")}</optgroup>`:""}</select></label>
+        <div class="pgrid2 tight"><label class="pfield">Starts at<input type="time" id="bkAt" step="900" value="${toTime(min)}"></label><label class="pfield">Length<select id="bkLen">${[30,45,60,90].map(n=>`<option value="${n}" ${n===ti.lesson_min?"selected":""}>${n} minutes</option>`).join("")}</select></label></div>
+        <p class="tag">Every ${DAYN[d]}, starting ${esc(date.toLocaleDateString())}.</p><ul class="tcwarn" id="bkWarn"></ul>
+        <div class="pbtns"><button class="btn" id="bkGo">Book lesson</button></div></section>`:""}
+      ${canEditT(tid)?`<section class="tcmenu" id="blSec"><h3>Block this time</h3>${blockFormHTML(d,iso,min)}<div class="pbtns"><button class="btn ghost" id="blGo">Block it</button></div></section>`:""}
+      <div class="pbtns"><button class="btn ghost" data-cx>Close</button></div>`,true);
+    box.querySelector("[data-cx]").addEventListener("click",closeModal);
+    if(canBook){const vals=()=>({k:box.querySelector("#bkKid").value,at:toMin(box.querySelector("#bkAt").value),len:+box.querySelector("#bkLen").value});
+      const warn=()=>{const v=vals(),c=conflicts(tid,v.k,d,iso,v.at,v.len);box.querySelector("#bkWarn").innerHTML=c.map(x=>`<li class="${x.hard?"hard":""}">${esc(x.t)}</li>`).join("");return c};warn();
+      ["#bkKid","#bkAt","#bkLen"].forEach(q=>box.querySelector(q).addEventListener("change",warn));
+      box.querySelector("#bkGo").addEventListener("click",async e=>{const v=vals(),c=warn();if(!v.k){box.querySelector("#bkWarn").innerHTML=`<li class="hard">Choose a student.</li>`;return}if(v.at==null||c.some(x=>x.hard))return;
+        e.target.disabled=true;const {error}=await sb().rpc("schedule_lesson",{kid:v.k,tutor:tid,wd:d,start_at:v.at,mins:v.len,first_day:iso});
+        if(error){e.target.disabled=false;box.querySelector("#bkWarn").innerHTML=`<li class="hard">${esc(error.message)}</li>`;return}
+        closeAll();toast(`Booked ${kidName(v.k)} on ${DAYN[d]}s at ${tm(v.at)}.`);await render(true)})}
+    if(canEditT(tid)){const read=wireBlockForm(box.querySelector("#blSec"));box.querySelector("#blGo").addEventListener("click",async()=>{const b=read();if(typeof b==="string"){box.querySelector("#blSec .blMsg").textContent=b;return}if(await addBlock(tid,b)){closeAll();repaintCal();paintBlocks()}})}}
+  function lessonMenu(id,iso){const l=(cache.lessons||[]).find(x=>x.id===id);if(!l)return;const s=cache.byId[l.kid_id],x=iso?dayInfo(l.tutor_id,fromIso(iso)):null,off=x&&x.lessons.find(o=>o.l.id===id&&o.off);
+    const box=modal(`<h2>${esc(kidName(l.kid_id))}</h2><p class="tag">Every ${DAYN[l.weekday]} at ${tm(l.start_min)}–${tm(l.start_min+l.minutes)} with ${esc(pname(cache.people[l.tutor_id]))}${l.starts_on?` · since ${esc(fromIso(l.starts_on).toLocaleDateString())}`:""}</p>
+      ${off?`<p class="pnote warn">Off on ${esc(longDate(fromIso(iso)))}: the tutor blocked this time.</p>`:""}
+      ${s?`<p class="tag">${esc(s.k.grade?ASSESS.gradeName(s.k.grade):"")} ${assessOf(l.kid_id)[0]?needTag(assessOf(l.kid_id)[0].need)+" need":""} · all lessons: ${lessonsOf(l.kid_id).map(x=>`${DAYN[x.weekday].slice(0,3)} ${tm(x.start_min)}`).join(", ")}</p>`:""}
+      <div class="pbtns">${s?`<button class="btn" id="lmOpen">Open student</button>`:""}${view==="admin"?`<button class="btn ghost" id="lmEnd">End this weekly lesson</button>`:""}<button class="btn ghost" data-cx>Close</button></div>`,true);
+    box.querySelector("[data-cx]").addEventListener("click",closeModal);const o=box.querySelector("#lmOpen");if(o)o.addEventListener("click",()=>detail(l.kid_id));
+    const en=box.querySelector("#lmEnd");if(en)en.addEventListener("click",async()=>{if(!en.classList.contains("armed")){en.classList.add("armed");en.textContent="Tap again to end it";return}
+      const {error}=await sb().from("lessons").update({active:false}).eq("id",l.id);if(error){toast(error.message);return}closeAll();toast("Lesson ended.");await render(true)})}
+  function blockMenu(tid,id){const b=(tinfo(tid).blocks||[]).find(x=>x.id===id);if(!b)return;
+    const box=modal(`<h2>Blocked time</h2><p>${esc(blockText(b))}${b.note?`<br><b>${esc(b.note)}</b>`:""}</p><div class="pbtns">${canEditT(tid)?`<button class="btn" id="bmDel">Remove block</button>`:""}<button class="btn ghost" data-cx>Close</button></div>`,true);
+    box.querySelector("[data-cx]").addEventListener("click",closeModal);const del=box.querySelector("#bmDel");
+    if(del)del.addEventListener("click",async()=>{if(await saveTI(tid,{blocks:(tinfo(tid).blocks||[]).filter(x=>x.id!==id)})){closeModal();repaintCal();paintBlocks()}})}
+  // weekly hours: one range per working day (breaks go in blocked times)
+  function hoursHTML(ti){return `<div class="thours">${[1,2,3,4,5,6,0].map(d=>{const r=(ti.availability||[]).filter(a=>a.d===d),s=r.length?Math.min(...r.map(a=>a.s)):480,e=r.length?Math.max(...r.map(a=>a.e)):1020;
+    return `<div class="throw ${r.length?"":"offday"}"><label class="thday"><input type="checkbox" data-hd="${d}" ${r.length?"checked":""}> ${DAYN[d]}</label><label>from <input type="time" step="900" data-hs="${d}" value="${toTime(s)}"></label><label>to <input type="time" step="900" data-he="${d}" value="${toTime(e)}"></label></div>`}).join("")}</div>`}
+  function wireHours(root){root.querySelectorAll("[data-hd]").forEach(c=>c.addEventListener("change",()=>c.closest(".throw").classList.toggle("offday",!c.checked)))}
+  function readHours(root){const out=[];for(const c of root.querySelectorAll("[data-hd]:checked")){const d=+c.dataset.hd,s=toMin(root.querySelector(`[data-hs="${d}"]`).value),e=toMin(root.querySelector(`[data-he="${d}"]`).value);if(s==null||e==null||e<=s)return `Check the hours on ${DAYN[d]}: the end must be after the start.`;out.push({d,s,e})}return out}
+  function hoursModal(tid){const box=modal(`<h2>${esc(pname(cache.people[tid]))}'s working hours</h2><p class="tag">One range a day. Breaks and days off go in blocked times on the calendar.</p>${hoursHTML(tinfo(tid))}<p class="acctMsg" id="hmMsg"></p><div class="pbtns"><button class="btn" id="hmGo">Save hours</button><button class="btn ghost" data-cx>Cancel</button></div>`,true);
+    wireHours(box);box.querySelector("[data-cx]").addEventListener("click",closeModal);
+    box.querySelector("#hmGo").addEventListener("click",async()=>{const a=readHours(box);if(typeof a==="string"){box.querySelector("#hmMsg").textContent=a;return}if(await saveTI(tid,{availability:a})){closeModal();toast("Hours saved.");repaintCal()}})}
+  function blocksListHTML(tid){const today=isoDay(new Date()),bl=(tinfo(tid).blocks||[]).filter(b=>!b.date||b.date>=today).sort((a,b)=>(a.date?1:0)-(b.date?1:0)||String(a.date||a.d).localeCompare(String(b.date||b.d))||(a.s||0)-(b.s||0));
+    return bl.length?`<ul class="tcblocks">${bl.map(b=>`<li><span class="tcbk ${b.d!=null?"week":""}">${b.d!=null?"↻":"📅"}</span><span><b>${esc(blockText(b))}</b>${b.note?`<small>${esc(b.note)}</small>`:""}</span><button class="linkbtn" data-rmblock="${esc(b.id)}">Remove</button></li>`).join("")}</ul>`:`<p class="tag">Nothing blocked yet.</p>`}
+  function paintBlocks(){const box=document.getElementById("thBlocks");if(!box)return;const tid=box.dataset.tid;box.innerHTML=blocksListHTML(tid);
+    box.querySelectorAll("[data-rmblock]").forEach(x=>x.addEventListener("click",async()=>{if(await saveTI(tid,{blocks:(tinfo(tid).blocks||[]).filter(b=>b.id!==x.dataset.rmblock)})){paintBlocks();repaintCal()}}))}
+  function tutorSchedule(){const ti=tinfo(me.id);calTutors=[me.id];cal.tutor=me.id;
+    later(b=>{paintBlocks();wireHours(b.querySelector("#thHours"));
+      const read=wireBlockForm(b.querySelector("#thBlockForm"));b.querySelector("#thBlockGo").addEventListener("click",async()=>{const x=read();if(typeof x==="string"){b.querySelector("#thBlockForm .blMsg").textContent=x;return}if(await addBlock(me.id,x)){b.querySelector("#thBlockForm .blNote").value="";b.querySelector("#thBlockForm .blMsg").textContent="";paintBlocks();repaintCal()}});
+      b.querySelector("#tsSave").addEventListener("click",async e=>{const out=b.querySelector("#tsMsg"),a=readHours(b.querySelector("#thHours"));if(typeof a==="string"){out.textContent=a;return}
         const needs=[...b.querySelectorAll("[name=tsNeed]:checked")].map(x=>x.value);if(!needs.length){out.textContent="Pick at least one level of need you can teach.";return}
-        const row={tutor_id:me.id,availability:rows.slice().sort((a,b)=>(a.d||7)-(b.d||7)||a.s-b.s),needs,max_students:Math.max(1,Math.min(200,+b.querySelector("#tsMax").value||15)),lesson_min:+b.querySelector("#tsLen").value||45,about:b.querySelector("#tsAbout").value.trim()||null,updated_at:new Date().toISOString()};
-        e.target.disabled=true;out.textContent="Saving…";const {error}=await sb().from("tutor_info").upsert(row);e.target.disabled=false;if(error){out.textContent="Could not save: "+error.message;return}
-        cache.tinfo[me.id]=row;out.textContent="Saved. Admins use this to match new students with you.";b.querySelector("#tsWeek").innerHTML=weekGrid(row.availability,mine)})});
-    return `<div class="pgrid2"><section class="ppanel"><h2>When I can teach</h2><p class="tag">Your free hours each week, in your local time.</p><div id="tsRows"></div><div class="pbtnsrow"><button class="btn ghost" id="tsAdd">+ Add a time</button></div>
-        <fieldset class="pfield"><legend>Levels of need I can teach</legend><div class="pneeds">${Object.entries(ASSESS.NEEDS).map(([k,[n,d]])=>`<label><input type="checkbox" name="tsNeed" value="${k}" ${ti.needs.includes(k)?"checked":""}><span><b>${n}</b><small>${d}</small></span></label>`).join("")}</div></fieldset>
-        <div class="pgrid2 tight"><label class="pfield">Most students at once<input id="tsMax" type="number" min="1" max="200" value="${ti.max_students}"></label><label class="pfield">Lesson length<select id="tsLen">${[30,45,60,90].map(n=>`<option value="${n}" ${ti.lesson_min===n?"selected":""}>${n} minutes</option>`).join("")}</select></label></div>
+        e.target.disabled=true;out.textContent="Saving…";const ok=await saveTI(me.id,{availability:a,needs,max_students:Math.max(1,Math.min(200,+b.querySelector("#tsMax").value||15)),lesson_min:+b.querySelector("#tsLen").value||45,about:b.querySelector("#tsAbout").value.trim()||null});
+        e.target.disabled=false;out.textContent=ok?"Saved. Admins see these hours when they book your students.":"";if(ok)repaintCal()})});
+    return calendarPanel()+`<div class="pgrid2"><section class="ppanel"><h2>Weekly hours</h2><p class="tag">The hours you teach on each day of the week. Untick a day to take it off every week.</p><div id="thHours">${hoursHTML(ti)}</div>
+        <h3>My teaching</h3><fieldset class="pfield"><legend>Levels of need I can teach</legend><div class="pneeds">${Object.entries(ASSESS.NEEDS).map(([k,[n,d]])=>`<label><input type="checkbox" name="tsNeed" value="${k}" ${ti.needs.includes(k)?"checked":""}><span><b>${n}</b><small>${d}</small></span></label>`).join("")}</div></fieldset>
+        <div class="pgrid2 tight"><label class="pfield">Most students at once<input id="tsMax" type="number" min="1" max="200" value="${ti.max_students}"></label><label class="pfield">Usual lesson length<select id="tsLen">${[30,45,60,90].map(n=>`<option value="${n}" ${ti.lesson_min===n?"selected":""}>${n} minutes</option>`).join("")}</select></label></div>
         <label class="pfield">About me <small>(training and experience; admins see this)</small><textarea id="tsAbout" rows="3" maxlength="600">${esc(ti.about||"")}</textarea></label>
-        <div class="pbtns"><button class="btn" id="tsSave">Save my schedule</button></div><p class="acctMsg" id="tsMsg"></p></section>
-      <section class="ppanel"><h2>My week</h2><div id="tsWeek">${weekGrid(ti.availability||[],mine)}</div>
-        <h3>Weekly lessons <small class="tag">${mine.length} of ${ti.max_students} places</small></h3>${mine.length?`<ul class="plessons">${mine.map(l=>`<li data-kid="${esc(l.kid_id)}" tabindex="0"><b>${DAYN[l.weekday]} ${tm(l.start_min)}</b><span>${esc(kidName(l.kid_id))}</span><small>${l.minutes} min · since ${esc(new Date(l.starts_on+"T12:00").toLocaleDateString())}</small></li>`).join("")}</ul>`:`<p class="tag">No lessons booked yet.</p>`}</section></div>`}
-  // open lesson times for a tutor: availability minus booked lessons, starting every 30 minutes
-  function freeSlots(t){const ti=Object.assign({},TDEF,cache.tinfo[t.id]||{}),len=ti.lesson_min,booked=(cache.lessons||[]).filter(l=>l.tutor_id===t.id),out=[];
-    (ti.availability||[]).forEach(a=>{for(let m=a.s;m+len<=a.e;m+=30){if(!booked.some(l=>l.weekday===a.d&&m<l.start_min+l.minutes&&l.start_min<m+len))out.push({d:a.d,s:m,len})}});return out}
+        <div class="pbtns"><button class="btn" id="tsSave">Save hours and teaching</button></div><p class="acctMsg" id="tsMsg"></p></section>
+      <section class="ppanel"><h2>Blocked times</h2><p class="tag">Nothing can be booked in a blocked time. Block one day (a holiday or appointment) or the same time every week (like lunch). You can also tap the calendar.</p>
+        <div id="thBlocks" data-tid="${esc(me.id)}"></div><h3>Block a time</h3><div id="thBlockForm">${blockFormHTML(1,isoDay(addDays(new Date(),1)),720)}</div><div class="pbtns"><button class="btn ghost" id="thBlockGo">Add block</button></div></section></div>`}
+  // open lesson times for a tutor: working hours minus lessons and weekly blocks, starting every 15 minutes
+  function freeSlots(t){const ti=tinfo(t.id),len=ti.lesson_min,booked=tlessons(t.id),blk=(ti.blocks||[]).filter(b=>b.d!=null),out=[];
+    (ti.availability||[]).forEach(a=>{for(let m=a.s;m+len<=a.e;m+=15){if(booked.some(l=>l.weekday===a.d&&ovl(m,m+len,l.start_min,l.start_min+l.minutes)))continue;if(blk.some(b=>b.d===a.d&&(b.s==null||ovl(m,m+len,b.s,b.e))))continue;out.push({d:a.d,s:m,len})}});return out}
+  const spread=sl=>{const out=[];sl.forEach(x=>{if(!out.some(o=>o.d===x.d&&Math.abs(o.s-x.s)<x.len))out.push(x)});return out};
   const PARTW={morning:[480,720],midday:[720,900],after:[900,1080],evening:[1080,1260]};
   const fitsPref=(sl,p)=>{if(!p)return true;const dOk=!p.days||!p.days.length||p.days.includes(sl.d),pOk=!p.parts||!p.parts.length||p.parts.some(k=>PARTW[k]&&sl.s>=PARTW[k][0]&&sl.s<PARTW[k][1]);return dOk&&pOk};
-  function rankTutors(s){const ini=initialOf(s.k.id),need=(assessOf(s.k.id)[0]||ini||{}).need,pref=ini&&ini.preferences;
-    return Object.values(cache.people).filter(p=>p.role==="tutor"&&(!s.k.org_id||!p.org_id||p.org_id===s.k.org_id)).map(t=>{const has=!!cache.tinfo[t.id],ti=Object.assign({},TDEF,cache.tinfo[t.id]||{});
-      const n=cache.kids.filter(k=>k.tutor_id===t.id&&k.id!==s.k.id).length,open=ti.max_students-n,slots=freeSlots(t),fit=slots.filter(x=>fitsPref(x,pref)),skill=!!need&&ti.needs.includes(need);
+  function rankTutors(s){const ini=initialOf(s.k.id),need=(assessOf(s.k.id)[0]||ini||{}).need,pref=ini&&ini.preferences,taken=lessonsOf(s.k.id);
+    return Object.values(cache.people).filter(p=>p.role==="tutor"&&(!s.k.org_id||!p.org_id||p.org_id===s.k.org_id)).map(t=>{const has=!!cache.tinfo[t.id],ti=tinfo(t.id);
+      const n=cache.kids.filter(k=>k.tutor_id===t.id&&k.id!==s.k.id).length,open=ti.max_students-n,skill=!!need&&ti.needs.includes(need);
+      const slots=spread(freeSlots(t).filter(x=>!taken.some(l=>l.weekday===x.d&&ovl(x.s,x.s+x.len,l.start_min,l.start_min+l.minutes)))),newDay=slots.filter(x=>!taken.some(l=>l.weekday===x.d)),pool=newDay.length?newDay:slots,fit=pool.filter(x=>fitsPref(x,pref));
       const score=has?Math.round((skill?40:0)+Math.min(30,fit.length*5)+(open>0?20*Math.min(1,open/5):0)+10*Math.max(0,1-n/ti.max_students)):0;
       const why=[need?(skill?`teaches ${ASSESS.NEEDS[need][0].toLowerCase()} need`:`not set up for ${ASSESS.NEEDS[need][0].toLowerCase()} need`):"",fit.length?`${fit.length} open time${fit.length===1?"":"s"} that suit the family`:slots.length?"open times, but none the family asked for":"no open times",open>0?`${open} place${open===1?"":"s"} free`:"full"].filter(Boolean);
-      return {t,ti,has,n,open,slots,fit,skill,score,why}}).sort((a,b)=>b.score-a.score)}
-  function matchTutors(s){if(!s)return;const ini=initialOf(s.k.id),need=(assessOf(s.k.id)[0]||ini||{}).need,ranked=rankTutors(s);
-    const box=modal(`<h2>Match ${esc(s.k.name)} with a tutor</h2><p class="tag">${needTag(need)} need · Family's times: <b>${esc(prefText(ini&&ini.preferences))}</b></p>
-      <p class="tag small">Ranked by: teaches this level of need (40 points), open times that suit the family (30), free places (20) and a lighter load (10). Pick a time to book a weekly lesson.</p>
+      return {t,ti,has,n,open,slots:pool,fit,skill,score,why}}).sort((a,b)=>b.score-a.score)}
+  function matchTutors(s){if(!s)return;const ini=initialOf(s.k.id),need=(assessOf(s.k.id)[0]||ini||{}).need,ranked=rankTutors(s),have=lessonsOf(s.k.id);
+    const box=modal(`<h2>${have.length?`Book another lesson for ${esc(s.k.name)}`:`Match ${esc(s.k.name)} with a tutor`}</h2><p class="tag">${needTag(need)} need · Family's times: <b>${esc(prefText(ini&&ini.preferences))}</b>${have.length?` · Booked: ${esc(lessonsTextPlain(have))}`:""}</p>
+      <p class="tag small">Ranked by: teaches this level of need (40 points), open times that suit the family (30), free places (20) and a lighter load (10). Pick a time to book a weekly lesson.${have.length?" Days the student already has a lesson are left out when there are other choices.":""}</p>
       ${ranked.length?ranked.map((r,i)=>`<section class="pmatch ${i===0&&r.score?"best":""}"><div class="pmatchhead"><div class="pscore" style="--p:${r.score}"><b>${r.score}</b><small>match</small></div><div><h3>${esc(pname(r.t))}${i===0&&r.score?` <span class="pstatus good">Best match</span>`:""}</h3><p class="tag">${r.has?esc(r.why.join(" · ")):"Hasn't set up a schedule yet"} · ${r.n} student${r.n===1?"":"s"}</p>${r.ti.about?`<p class="tag small">${esc(r.ti.about)}</p>`:""}</div></div>
         ${r.has?`<div class="pslots">${(r.fit.length?r.fit:r.slots).slice(0,10).map(x=>`<button class="pslot ${r.fit.length?"fit":""}" data-t="${esc(r.t.id)}" data-d="${x.d}" data-s="${x.s}" data-len="${x.len}">${ASSESS.DAYS[x.d]} ${tm(x.s)}</button>`).join("")||`<span class="tag">No open times.</span>`}</div>`:""}</section>`).join(""):`<p class="tag">No tutors in this organization yet.</p>`}
       <div class="pbtns"><button class="btn ghost" id="mtX">Close</button></div>`,true);
     box.classList.add("wide");box.querySelector("#mtX").addEventListener("click",closeModal);
     box.querySelectorAll(".pslot").forEach(b=>b.addEventListener("click",()=>{const t=cache.people[b.dataset.t],d=+b.dataset.d,m=+b.dataset.s,len=+b.dataset.len,first=nextOn(d);
       const c=modal(`<h2>Book a weekly lesson?</h2><p><b>${esc(s.k.name)}</b> with <b>${esc(pname(t))}</b>, ${DAYN[d]}s at ${tm(m)} for ${len} minutes.</p>
-        <label class="pfield">First lesson<input type="date" id="bkFirst" value="${isoDay(first)}"></label><p class="tag">${esc(pname(t))} becomes ${esc(s.k.name)}'s tutor. You can message the family with the details next.</p>
+        <label class="pfield">First lesson<input type="date" id="bkFirst" value="${isoDay(first)}"></label><p class="tag">${s.k.tutor_id===t.id?"":`${esc(pname(t))} becomes ${esc(s.k.name)}'s tutor. `}You can message the family with the details next.</p>
         <p class="acctMsg" id="bkMsg"></p><div class="pbtns"><button class="btn" id="bkGo">Book it</button><button class="btn ghost" id="bkX">Back</button></div>`,true);
       c.querySelector("#bkX").addEventListener("click",closeModal);
       c.querySelector("#bkGo").addEventListener("click",async e=>{e.target.disabled=true;const day=c.querySelector("#bkFirst").value||isoDay(first);
         const {error}=await sb().rpc("schedule_lesson",{kid:s.k.id,tutor:t.id,wd:d,start_at:m,mins:len,first_day:day});
         if(error){e.target.disabled=false;c.querySelector("#bkMsg").textContent=error.message;return}closeAll();toast(`Booked: ${s.k.name} with ${pname(t)}, ${DAYN[d]}s at ${tm(m)}.`);await render(true);
         compose([{id:s.k.owner,name:pname(cache.people[s.k.owner])}],{kid:s.k,title:`Tell ${s.k.name}'s family`,note:"A suggested message is below. Change it as you like."});
-        const ta=document.getElementById("pmBody");if(ta)ta.value=`Hi! ${s.k.name}'s weekly reading lesson is booked with ${pname(t)} on ${DAYN[d]}s at ${tm(m)} (${len} minutes), starting ${new Date(day+"T12:00").toLocaleDateString()}.`})}))}
-  function adminSchedule(){const ready=cache.stats.filter(s=>{const i=initialOf(s.k.id);return i&&i.status==="approved"&&!lessonOf(s.k.id)}),waiting=cache.stats.filter(s=>{const i=initialOf(s.k.id);return i&&i.status==="submitted"}).length,noAssess=cache.stats.filter(s=>!assessOf(s.k.id).length).length;
-    const tutors=Object.values(cache.people).filter(p=>p.role==="tutor"),lessons=(cache.lessons||[]).slice().sort((a,b)=>a.weekday-b.weekday||a.start_min-b.start_min);
-    later(b=>{b.querySelectorAll("[data-tweek]").forEach(x=>x.addEventListener("click",()=>{const d=b.querySelector("#tw-"+x.dataset.tweek);d.hidden=!d.hidden;x.textContent=d.hidden?"Show week":"Hide week"}));
-      b.querySelectorAll("[data-endles]").forEach(x=>x.addEventListener("click",async e=>{e.stopPropagation();if(!x.classList.contains("armed")){x.classList.add("armed");x.textContent="Tap again to end";return}const {error}=await sb().from("lessons").update({active:false}).eq("id",x.dataset.endles);if(error){toast(error.message);return}render(true)}))});
-    return `<section class="ppanel"><h2>Ready to schedule <small>${ready.length}</small></h2><p class="tag">Students whose initial assessment is approved and who have no weekly lesson yet.${waiting?` ${waiting} more ${waiting===1?"is":"are"} waiting for approval on the Assessments tab.`:""}${noAssess?` ${noAssess} still need${noAssess===1?"s":""} an initial assessment.`:""}</p>
+        const ta=document.getElementById("pmBody");if(ta)ta.value=`Hi! ${s.k.name} has a weekly reading lesson with ${pname(t)} on ${DAYN[d]}s at ${tm(m)} (${len} minutes), starting ${new Date(day+"T12:00").toLocaleDateString()}.`})}))}
+  function adminSchedule(){const orgName=id=>((cache.orgs||[]).find(o=>o.id===id)||{}).name||"";
+    const tutors=Object.values(cache.people).filter(p=>p.role==="tutor").sort((a,b)=>orgName(a.org_id).localeCompare(orgName(b.org_id))||pname(a).localeCompare(pname(b)));calTutors=tutors.map(t=>t.id);
+    const ready=cache.stats.filter(s=>{const i=initialOf(s.k.id);return i&&i.status==="approved"&&!lessonsOf(s.k.id).length}),waiting=cache.stats.filter(s=>{const i=initialOf(s.k.id);return i&&i.status==="submitted"}).length,noAssess=cache.stats.filter(s=>!assessOf(s.k.id).length).length;
+    const one=cache.stats.filter(s=>lessonsOf(s.k.id).length===1).length,two=cache.stats.filter(s=>lessonsOf(s.k.id).length>=2).length;
+    later(b=>b.querySelectorAll("[data-tcal]").forEach(x=>x.addEventListener("click",()=>{cal.tutor=x.dataset.tcal;repaintCal();document.getElementById("tcalPanel").scrollIntoView({behavior:"smooth",block:"start"})})));
+    return `${calendarPanel()||`<section class="ppanel"><h2>Tutor calendars</h2><p class="tag">No tutors yet.</p></section>`}
+      <section class="ppanel"><h2>Ready to schedule <small>${ready.length}</small></h2><p class="tag">Students whose initial assessment is approved and who have no weekly lesson yet. ${two} student${two===1?" has":"s have"} two or more lessons a week and ${one} ${one===1?"has":"have"} one.${waiting?` ${waiting} waiting for approval on the Assessments tab.`:""}${noAssess?` ${noAssess} still need${noAssess===1?"s":""} an initial assessment.`:""}</p>
         ${ready.length?`<div class="ptable scroll"><table class="stack"><thead><tr><th>Student</th><th>Need</th><th>Family's times</th><th>Best match</th><th></th></tr></thead><tbody>${ready.map(s=>{const i=initialOf(s.k.id),best=rankTutors(s)[0];return `<tr data-kid="${esc(s.k.id)}" tabindex="0"><td><span class="pwho">${(HEROES[s.k.avatar]||HEROES.kyle).svg}<b>${esc(s.k.name)}</b></span></td><td data-l="Need">${needTag(i.need)}</td><td data-l="Times">${esc(prefText(i.preferences))}</td><td data-l="Best match">${best&&best.score?`${esc(pname(best.t))} <small class="tag">(${best.score})</small>`:`<span class="tag">No tutor with open times</span>`}</td><td><button class="btn" data-match="${esc(s.k.id)}">Find a tutor</button></td></tr>`}).join("")}</tbody></table></div>`:`<p class="tag">Nobody is waiting.</p>`}</section>
-      <section class="ppanel"><h2>Tutor availability</h2>${tutors.length?`<div class="ptable scroll"><table class="stack"><thead><tr><th>Tutor</th><th>Teaches</th><th>Students</th><th>Free hours a week</th><th>Open lesson times</th><th></th></tr></thead><tbody>${tutors.map(t=>{const ti=cache.tinfo[t.id],n=cache.kids.filter(k=>k.tutor_id===t.id).length,free=ti?(ti.availability||[]).reduce((a,x)=>a+(x.e-x.s),0)/60:0,bk=lessons.filter(l=>l.tutor_id===t.id).reduce((a,l)=>a+l.minutes,0)/60;
-          return `<tr><td><b>${esc(pname(t))}</b></td><td data-l="Teaches">${ti?ti.needs.map(needTag).join(" "):`<span class="tag">Not set up yet</span>`}</td><td data-l="Students">${n}${ti?` of ${ti.max_students}`:""}</td><td data-l="Free hours">${ti?`${Math.round((free-bk)*10)/10} of ${Math.round(free*10)/10}`:"–"}</td><td data-l="Open times">${ti?freeSlots(t).length:"–"}</td><td>${ti?`<button class="linkbtn" data-tweek="${esc(t.id)}">Show week</button>`:""}</td></tr>${ti?`<tr class="pweekrow"><td colspan="6"><div id="tw-${esc(t.id)}" hidden>${weekGrid(ti.availability||[],lessons.filter(l=>l.tutor_id===t.id))}</div></td></tr>`:""}`}).join("")}</tbody></table></div><p class="tag small">Tutors set their own hours and levels on their My schedule tab.</p>`:`<p class="tag">No tutors yet.</p>`}</section>
-      <section class="ppanel"><h2>Weekly lessons <small>${lessons.length}</small></h2>${lessons.length?`<ul class="plessons">${lessons.map(l=>`<li data-kid="${esc(l.kid_id)}" tabindex="0"><b>${DAYN[l.weekday]} ${tm(l.start_min)}</b><span>${esc(kidName(l.kid_id))} with ${esc(pname(cache.people[l.tutor_id]))}</span><small>${l.minutes} min</small><button class="linkbtn" data-endles="${esc(l.id)}">End</button></li>`).join("")}</ul>`:`<p class="tag">No lessons booked yet.</p>`}</section>`}
+      <section class="ppanel"><h2>Tutor availability <small>${tutors.length}</small></h2>${tutors.length?`<div class="ptable scroll"><table class="stack"><thead><tr><th>Tutor</th>${me.is_super&&!orgFilter?"<th>Organization</th>":""}<th>Teaches</th><th>Students</th><th>Lessons a week</th><th>Hours booked</th><th>Open lesson times</th><th></th></tr></thead><tbody>${tutors.map(t=>{const ti=cache.tinfo[t.id],n=cache.kids.filter(k=>k.tutor_id===t.id).length,ls=tlessons(t.id),free=ti?(ti.availability||[]).reduce((a,x)=>a+(x.e-x.s),0)/60:0,bk=ls.reduce((a,l)=>a+l.minutes,0)/60;
+          return `<tr><td><b>${esc(pname(t))}</b></td>${me.is_super&&!orgFilter?`<td data-l="Organization">${esc(orgName(t.org_id))}</td>`:""}<td data-l="Teaches">${ti?ti.needs.map(needTag).join(" "):`<span class="tag">Not set up yet</span>`}</td><td data-l="Students">${n}${ti?` of ${ti.max_students}`:""}</td><td data-l="Lessons a week">${ls.length}</td><td data-l="Hours booked">${ti?`${Math.round(bk*10)/10} of ${Math.round(free*10)/10}`:"–"}</td><td data-l="Open times">${ti?spread(freeSlots(t)).length:"–"}</td><td><button class="linkbtn" data-tcal="${esc(t.id)}">Calendar</button></td></tr>`}).join("")}</tbody></table></div><p class="tag small">Tutors set their own hours and blocked times on their My schedule tab. You can change them here with Edit hours or by tapping the calendar.</p>`:`<p class="tag">No tutors yet.</p>`}</section>`}
 
   // ---------- organizations (MOR super admin) ----------
   function adminOrgs(){const orgs=cache.orgs||[],people=Object.values(cache.people),t7=now()-7*DAY;

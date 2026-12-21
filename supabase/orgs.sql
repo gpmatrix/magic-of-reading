@@ -27,6 +27,9 @@ create index if not exists logins_org_idx on public.logins(org_id, at desc);
 -- today's people and students become the first organization
 insert into public.orgs(name, is_default)
 select 'Dyslexia Center of Utah', true where not exists (select 1 from public.orgs);
+-- the Dyslexia Center of Utah locations (added only if missing; rename them in the app)
+insert into public.orgs(name) select n from unnest(array['DCU AF','DCU SJ','DCU SV','DCU LH','DCU WX']) as n
+  where not exists (select 1 from public.orgs o where o.name = n);
 update public.profiles set org_id = (select id from public.orgs where is_default) where org_id is null;
 update public.kids k set org_id = p.org_id from public.profiles p where p.id = k.owner and k.org_id is null;
 update public.logins l set org_id = p.org_id from public.profiles p where p.id = l.user_id and l.org_id is null;
@@ -299,6 +302,7 @@ create table if not exists public.assessments (
   reviewed_at  timestamptz,
   review_note  text check (review_note is null or char_length(review_note) <= 1000)
 );
+alter table public.assessments alter column given_by drop not null;
 create index if not exists assessments_kid_idx on public.assessments(kid_id, given_at desc);
 alter table public.assessments enable row level security;
 drop policy if exists "assessments: read" on public.assessments;
@@ -366,6 +370,8 @@ create table if not exists public.lessons (
   created_by  uuid default auth.uid() references public.profiles(id) on delete set null,
   created_at  timestamptz not null default now()
 );
+-- times a tutor doesn't want anything booked: [{id, d:0-6 (every week) or date:'YYYY-MM-DD' (one day), s, e (minutes; none = all day), note}]
+alter table public.tutor_info add column if not exists blocks jsonb not null default '[]';
 create index if not exists lessons_tutor_idx on public.lessons(tutor_id) where active;
 alter table public.lessons enable row level security;
 drop policy if exists "lessons: read" on public.lessons;
@@ -378,17 +384,25 @@ revoke all on public.lessons from anon;
 grant select, update on public.lessons to authenticated;
 
 -- an admin books a weekly lesson: assigns the tutor and checks the time is free
-create or replace function public.schedule_lesson(kid uuid, tutor uuid, wd smallint, start_at smallint, mins smallint, first_day date default current_date)
+drop function if exists public.schedule_lesson(uuid, uuid, smallint, smallint, smallint, date);
+create or replace function public.schedule_lesson(kid uuid, tutor uuid, wd int, start_at int, mins int, first_day date default current_date, replace_existing boolean default false)
 returns uuid language plpgsql security definer set search_path = public as $$
 declare o uuid := public.kid_org(kid); lid uuid;
 begin
+  if wd not between 0 and 6 or start_at not between 0 and 1439 or mins not between 15 and 180 then raise exception 'That is not a valid lesson time.'; end if;
+  if exists (select 1 from public.tutor_info ti, jsonb_array_elements(ti.blocks) b where ti.tutor_id = tutor and (b->>'d')::int = wd
+             and (b->>'s' is null or (start_at < (b->>'e')::int and (b->>'s')::int < start_at + mins))) then
+    raise exception 'The tutor has blocked that time.'; end if;
+  if exists (select 1 from public.lessons where kid_id = kid and active and weekday = wd and not replace_existing
+             and start_at < start_min + minutes and start_min < start_at + mins) then
+    raise exception 'That student already has a lesson at that time.'; end if;
   if not public.admin_of(o) then raise exception 'Admins only.'; end if;
   if not exists (select 1 from public.profiles where id = tutor and role = 'tutor' and org_id is not distinct from o) then
     raise exception 'That person is not a tutor in this organization.'; end if;
   if exists (select 1 from public.lessons where tutor_id = tutor and active and weekday = wd
              and start_at < start_min + minutes and start_min < start_at + mins) then
     raise exception 'That tutor already has a lesson at that time.'; end if;
-  update public.lessons set active = false where kid_id = kid and active;
+  if replace_existing then update public.lessons set active = false where kid_id = kid and active; end if;
   insert into public.lessons(kid_id, tutor_id, weekday, start_min, minutes, starts_on) values (kid, tutor, wd, start_at, mins, first_day) returning id into lid;
   perform set_config('mor.trusted', 'on', true);
   update public.kids set tutor_id = tutor where id = kid;
@@ -440,6 +454,8 @@ create table if not exists public.readings (
   tutor_reviewed_at  timestamptz,
   tutor_note         text check (tutor_note is null or char_length(tutor_note) <= 2000)
 );
+-- a person can be deleted without losing the readings and assessments they made
+alter table public.readings alter column created_by drop not null;
 create index if not exists readings_kid_idx on public.readings(kid_id, created_at desc);
 alter table public.readings enable row level security;
 drop policy if exists "readings: read" on public.readings;
