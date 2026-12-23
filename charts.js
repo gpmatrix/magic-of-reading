@@ -13,7 +13,8 @@ window.CHARTS=(()=>{
   // ---------- the metrics ----------
   // each: name, unit, kind (bar|line), good ("up"), about (what it means), points(ctx) -> [{label,v,note}]
   const weekly=(fn)=>ctx=>weeks(ctx.plays,"played_at").map(w=>({label:w.label,v:fn(w.items)}));
-  const fromAssess=(fn)=>ctx=>(ctx.assessments||[]).filter(a=>a.status!=="returned").slice().sort((a,b)=>new Date(a.given_at)-new Date(b.given_at)).map(a=>({label:md(a.given_at),v:fn(a),note:a.kind==="initial"?"Initial":qlabel(a.given_at)})).filter(p=>p.v!=null);
+  // only results of the same test as the newest one are compared: two different tests don't share a scale
+  const fromAssess=(fn)=>ctx=>(ctx.assessments||[]).filter(a=>a.status!=="returned").slice().sort((a,b)=>new Date(a.given_at)-new Date(b.given_at)).filter((a,i,l)=>a.version===l[l.length-1].version).map(a=>({label:md(a.given_at),v:fn(a),note:a.kind==="initial"?"Initial":qlabel(a.given_at)})).filter(p=>p.v!=null);
   const sec=(k)=>a=>{const s=a.scores&&a.scores[k];return s&&s.max?pct(s.pct!=null?s.pct:s.score/s.max):null};
   const fromReads=(fn)=>ctx=>(ctx.readings||[]).slice().sort((a,b)=>new Date(a.created_at)-new Date(b.created_at)).map(r=>({label:md(r.created_at),v:fn(r),note:r.story_title||r.story_id})).filter(p=>p.v!=null);
   const M={

@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex"><meta name="referrer" content="no-referrer">
+<title>Reading time</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Didact+Gothic&family=Fredoka:wght@500;600;700&family=Lexend:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="live.css?v=10">
+</head>
+<body class="stbody">
+<main id="st"></main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js"></script>
+<script src="livelink.js?v=10"></script>
+<script>
+// The student's window. It holds no account and no test content: it shows only what the assessor sends.
+(()=>{
+  const SUPABASE_URL="https://kdoketyyisuenyvfxdpc.supabase.co",SUPABASE_KEY="sb_publishable_OVGZC6hbbqXgkRAY_pbCQg_vOdnttlx";
+  const q=new URLSearchParams(location.hash.slice(1)),code=q.get("c")||"",here=q.get("here")==="1",box=document.getElementById("st"),$=s=>box.querySelector(s);
+  let link=null,me=null,teacher=null,joined=false,view={v:"wait"},hello=0;
+  if(!/^[a-z0-9]{20,64}$/.test(code)){box.innerHTML=`<div class="stjoin"><h1>This link isn't complete</h1><p>Ask your teacher to send the link again, and open the whole link.</p></div>`;return}
+  function stage(){box.innerHTML=`<div class="stwrap"><div class="stscreen" id="stScreen" aria-live="polite"></div>
+      <div class="stcams ${here?"off":""}"><video id="stT" class="stteacher" autoplay playsinline hidden></video><video id="stMe" class="stme" autoplay playsinline muted ${me&&me.getVideoTracks().length?"":"hidden"}></video><button id="stPlay" class="stbtn small" hidden>Tap to hear your teacher</button></div>
+      <p class="ststatus" id="stStatus"></p></div>`;
+    if(me)$("#stMe").srcObject=me;paint();status("Waiting for your teacher…")}
+  const paint=()=>{const s=$("#stScreen");if(s){s.innerHTML=LIVELINK.screenHTML(view);s.classList.remove("pop");void s.offsetWidth;s.classList.add("pop")}};
+  const status=t=>{const s=$("#stStatus");if(s){s.textContent=t||"";s.hidden=!t}};
+  function connect(){const sb=supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{persistSession:false,autoRefreshToken:false,storageKey:"mor_student"}});
+    const hi=()=>link.send("hello",{here,cam:!!(me&&me.getVideoTracks().length),mic:!!(me&&me.getAudioTracks().length)});
+    link=LIVELINK.connect({sb,code,on:{
+      open(ok){if(ok){hi();clearInterval(hello);hello=setInterval(()=>{if(!joined)hi()},4000)}else status("Connecting…")},
+      message(m){
+        if(m.t==="teacher"){joined=false;hi();return}
+        if(m.to&&m.to!==link.id)return;
+        if(m.t==="wait"){status("Your teacher will let you in soon…");return}
+        if(m.t==="screen"){joined=true;teacher=m.from;if(here||link.callState==="connected")status("");const same=JSON.stringify(m.s)===JSON.stringify(view);view=m.s;if(!same)paint();if(m.s.v==="done"){status("");setTimeout(()=>{link.close();if(me)me.getTracks().forEach(t=>t.stop());const c=$(".stcams");if(c)c.remove()},1500)}return}
+        if(m.t==="bye"&&m.from===teacher&&view.v!=="done"){joined=false;view={v:"wait"};paint();status("Waiting for your teacher to come back…");const v=$("#stT");if(v)v.hidden=true}},
+      stream(s){const v=$("#stT");if(!v)return;v.srcObject=s;v.hidden=false;const seen=()=>{v.style.display=v.videoWidth>2?"":"none"};v.onresize=v.onloadedmetadata=seen;seen();v.play().catch(()=>{const b=$("#stPlay");b.hidden=false;b.onclick=()=>{v.play();b.hidden=true}})},
+      call(s){if(s==="connected")status("");else if(s==="failed"||s==="disconnected")status("Fixing the video call…")}}});
+    link.setLocal(me);addEventListener("pagehide",()=>link.send("bye"))}
+  async function join(video){const msg=$("#stMsg");msg.textContent="Turning on…";
+    try{me=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true},video:video?{width:{ideal:640},height:{ideal:480},facingMode:"user"}:false})}
+    catch(e){if(video&&e.name!=="NotAllowedError"){return join(false)}
+      msg.innerHTML=e.name==="NotAllowedError"?"The microphone is blocked. A grown-up can allow it: tap the icon beside the web address, choose Allow for the camera and microphone, then reload this page.":"No microphone was found. Plug one in or try another device.";return}
+    stage();connect()}
+  if(here){stage();connect();return}
+  box.innerHTML=`<div class="stjoin"><h1>Reading time!</h1><p>Your teacher is ready to read with you.</p><button class="stbtn" id="stGo">Join with camera and microphone</button><p class="stmsg" id="stMsg" role="status"></p>
+    <p class="stgrown"><b>For the grown-up:</b> a laptop or tablet works best. Sit in a quiet room and have paper and a pencil ready. The microphone sound may be recorded so the center can check pronunciation, if you agreed to that. Video is not recorded.</p></div>`;
+  $("#stGo").addEventListener("click",()=>join(true));
+})();
+</script>
+</body>
+</html>

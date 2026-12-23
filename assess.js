@@ -45,7 +45,9 @@ window.ASSESS=(()=>{
           q:[["Who owned the boat?","Leo's grandfather"],["Why did the boat turn in a circle at first?","He wasn't pulling both oars evenly"],["What two things did Leo learn to row well?","Pull both oars together and look over his shoulder to steer"],["How did Leo feel at the start, and how did that change?","Proud but nervous; then confident / proud"]]}}},
     {key:"comp",type:"comp",title:"Understanding",weight:.1,
       ask:"Ask these questions about the passage they just read. They can look back at it. Mark each answer right or wrong; close is fine."}
-  ]}};
+  ]},
+  // the DCU initial assessment runs in live.js; this entry only names its totals for the dashboards
+  "dcu-1":{id:"dcu-1",name:"DCU Informal Assessment",live:true,sections:[{key:"phon",title:"Phonemic awareness"},{key:"sounds",title:"Phonograms"},{key:"decode",title:"Nonsense words"},{key:"sight",title:"Sight words"}]}};
   let current="std-1";
   // typical mid-year words correct per minute (50th percentile) by grade
   const BENCH={"1":29,"2":72,"3":97,"4":120,"5":133,"6":146,"7":146,"8":150,"9+":150};
@@ -170,12 +172,15 @@ window.ASSESS=(()=>{
     draw()}
 
   // ---------- read-only summary used in dashboards ----------
-  function summaryHTML(a,{full=false}={}){const S=a.scores||{},def=DEFS[a.version]||DEFS[current];
+  function summaryHTML(a,{full=false,family=false}={}){const S=a.scores||{},def=DEFS[a.version]||DEFS[current];
+    // DCU gives families no written report of the initial assessment, so their card only says it was done
+    if(def.live&&family)return `<div class="asxcard"><header><b>Initial assessment</b><span class="tag">${esc(new Date(a.given_at).toLocaleDateString())}</span>${statusTag(a)}</header><p>The assessment is done. ${a.status==="approved"?"The center will talk with you about lessons.":"The center is looking over the results."}</p>${a.review_note?`<p class="asxnote">${esc(a.review_note)}</p>`:""}</div>`;
     const pc=o=>o&&o.max?Math.round((o.pct!=null?o.pct:o.score/o.max)*100):null;
-    const tiles=[["composite","Overall",S.composite!=null?S.composite+"%":"–"],["wcpm","Words per minute",S.fluency?S.fluency.wcpm:"–"],["sight","Sight words",pc(S.sight)!=null?pc(S.sight)+"%":"–"],["sounds","Letter sounds",pc(S.sounds)!=null?pc(S.sounds)+"%":"–"]];
+    const tiles=[["composite","Overall",S.composite!=null?S.composite+"%":"–"],["wcpm","Words per minute",S.fluency?S.fluency.wcpm:"–"],["sight","Sight words",pc(S.sight)!=null?pc(S.sight)+"%":"–"],["sounds",def.live?"Phonograms":"Letter sounds",pc(S.sounds)!=null?pc(S.sounds)+"%":"–"]];
     return `<div class="asxcard"><header><b>${a.kind==="initial"?"Initial assessment":"Quarterly assessment"}</b><span class="tag">${esc(new Date(a.given_at).toLocaleDateString())} · ${esc(gradeName(a.grade))}</span>${statusTag(a)}</header>
       <div class="pkpis">${tiles.map(([k,l,v])=>`<button class="pkpi" data-metric="${k}"><span>${l}</span><b>${v}</b><small>see progress ›</small></button>`).join("")}</div>
       ${a.need?`<p class="tag">Level of need: <b>${esc(NEEDS[a.need][0])}</b> · Reading level: <b>${esc(a.level||"–")}</b></p>`:""}
+      ${def.live&&full?`<div class="pbtnsrow"><button class="btn ghost" data-lview="${esc(a.id)}">See every answer and recording</button></div>`:""}
       ${full?`<div class="asxbars">${def.sections.filter(s=>s.type!=="fluency").map(s=>{const o=S[s.key];return o?`<div class="asxbar" data-metric="${s.key}"><span>${esc(s.title)}</span><i><b style="width:${pc(o)}%"></b></i><em>${o.expected?`${o.expScore} / ${o.expected} for grade`:`${o.score} / ${o.max}`}</em></div>`:""}).join("")}</div>`:""}
       ${a.progress&&(a.progress.strengths||a.progress.goals||a.progress.reached)?`<div class="asxprog">${a.progress.reached?`<p><b>Lessons:</b> ${a.progress.lessons!=null?esc(a.progress.lessons)+" held, ":""}reached ${esc(a.progress.reached)}</p>`:""}${a.progress.strengths?`<p><b>Progress:</b> ${esc(a.progress.strengths)}</p>`:""}${a.progress.goals?`<p><b>Next goals:</b> ${esc(a.progress.goals)}</p>`:""}</div>`:""}
       ${a.notes?`<p class="asxnote">${esc(a.notes)}</p>`:""}${a.review_note?`<p class="asxnote">Admin: ${esc(a.review_note)}</p>`:""}</div>`}
@@ -183,5 +188,5 @@ window.ASSESS=(()=>{
   // a quarterly assessment is due when the student's last one was in an earlier calendar quarter
   const quarterOf=t=>{const d=new Date(t);return d.getFullYear()*4+Math.floor(d.getMonth()/3)};
   const dueQuarterly=list=>{const ok=(list||[]).filter(a=>a.status!=="returned");if(!ok.length)return false;return quarterOf(ok[0].given_at)<quarterOf(Date.now())};
-  return {start,summaryHTML,DEFS,get current(){return current},set current(v){if(DEFS[v])current=v},NEEDS,PARTS,DAYS,GRADES,gradeName,dueQuarterly,quarterOf,BENCH};
+  return {start,summaryHTML,DEFS,get current(){return current},set current(v){if(DEFS[v]&&!DEFS[v].live)current=v},NEEDS,PARTS,DAYS,GRADES,gradeName,dueQuarterly,quarterOf,BENCH};
 })();

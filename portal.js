@@ -333,7 +333,7 @@ window.PORTAL=(()=>{
   function wireMetrics(root){root.querySelectorAll("[data-metric]").forEach(el=>{if(el._m)return;el._m=1;el.classList.add("pmet");if(el.tagName!=="BUTTON"){el.tabIndex=0;el.setAttribute("role","button")}
     const go=e=>{e.stopPropagation();const k=el.closest("[data-mkid]");openMetric(el.dataset.metric,k?k.dataset.mkid:null)};
     el.addEventListener("click",go);el.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();go(e)}})})}
-  function kidCtx(id){const s=cache.byId[id];if(!s)return null;const as=cache.assessBy?cache.assessBy[id]||[]:[];
+  function kidCtx(id){const s=cache.byId[id];if(!s)return null;const as=(cache.assessBy?cache.assessBy[id]||[]:[]).filter(a=>view!=="parent"||a.version!=="dcu-1");
     return {name:s.k.name,stat:s,plays:s.plays,assessments:as,readings:(cache.readBy&&cache.readBy[id]||[]).map(r=>Object.assign({story_title:storyName(r.story_id)},r)),grade:s.k.grade||(as[0]&&as[0].grade)||""}}
   function openMetric(key,kidId){if(!window.CHARTS||!CHARTS.has(key))return;
     const org=(cache.orgs||[]).find(o=>o.id===orgFilter);
@@ -354,8 +354,11 @@ window.PORTAL=(()=>{
   const prefText=p=>!p||(!p.days||!p.days.length)&&(!p.parts||!p.parts.length)?"No times given":`${(p.days||[]).map(d=>ASSESS.DAYS[d]).join(", ")||"Any day"} · ${(p.parts||[]).map(k=>(ASSESS.PARTS.find(x=>x[0]===k)||[k,k])[1]).join(", ")||"any time"}`;
   const lessonText=l=>l?`${DAYN[l.weekday]}s at ${tm(l.start_min)} (${l.minutes} min) with ${esc(pname(cache.people[l.tutor_id]))}`:"";
   const storyName=id=>window.READER&&READER.story(id)?READER.story(id).title:id;
-  function startAssess(k,kind){if(!window.ASSESS)return;const last=assessOf(k.id)[0]||null;
-    ASSESS.start({kid:k,kind,sb:sb(),last,toast,onSaved:()=>{closeAll();render(true)}})}
+  // initial = the DCU assessment with two windows (live.js); quarterly = the standard screener (assess.js)
+  function startAssess(k,kind){if(!window.ASSESS)return;const last=assessOf(k.id).find(a=>a.version===ASSESS.current)||null,onSaved=()=>{closeAll();render(true)};
+    const std=()=>ASSESS.start({kid:k,kind,sb:sb(),last,toast,onSaved});
+    if(kind==="initial"&&window.LIVEASSESS)LIVEASSESS.start({kid:k,sb:sb(),toast,onSaved,me:me&&me.display_name||"",fallback:std});else std()}
+  function viewLive(id){const a=(cache.assess||[]).find(x=>x.id===id),s=a&&cache.byId[a.kid_id];if(s&&window.LIVEASSESS)LIVEASSESS.review({kid:s.k,assessmentId:id,sb:sb(),toast})}
   function assessState(s){const as=assessOf(s.k.id),ini=initialOf(s.k.id);
     if(!as.length)return ini&&ini.status==="returned"?["redo","Initial returned: give it again","bad"]:["none","Needs initial assessment","warn"];
     if(ini&&ini.status==="submitted")return ["wait","Waiting for approval","warn"];
@@ -384,6 +387,7 @@ window.PORTAL=(()=>{
       READER.open({storyId:b.dataset.read,kid:s.k,task:t||null,onSaved:()=>{cache=null}});
       const obs=new MutationObserver(()=>{if(!document.querySelector(".rdx")){obs.disconnect();if(!cache)render(true)}});obs.observe(document.body,{childList:true})})});
     root.querySelectorAll("[data-assess]").forEach(b=>{if(b._w)return;b._w=1;b.addEventListener("click",e=>{e.stopPropagation();const s=cache.byId[b.dataset.assess];startAssess(s.k,b.dataset.kind)})});
+    root.querySelectorAll("[data-lview]").forEach(b=>{if(b._w)return;b._w=1;b.addEventListener("click",e=>{e.stopPropagation();viewLive(b.dataset.lview)})});
     root.querySelectorAll("[data-areview]").forEach(b=>{if(b._w)return;b._w=1;b.addEventListener("click",e=>{e.stopPropagation();reviewAssess((cache.assess||[]).find(a=>a.id===b.dataset.areview))})});
     root.querySelectorAll("[data-match]").forEach(b=>{if(b._w)return;b._w=1;b.addEventListener("click",e=>{e.stopPropagation();matchTutors(cache.byId[b.dataset.match])})});
     root.querySelectorAll("[data-assign]").forEach(b=>{if(b._w)return;b._w=1;b.addEventListener("click",e=>{e.stopPropagation();assignReader(b.dataset.assign||null)})});
@@ -419,7 +423,7 @@ window.PORTAL=(()=>{
   function parentExtras(s){if(!cache.v2||!window.ASSESS)return "";const k=s.k,as=assessOf(k.id),rd=cache.readBy[k.id]||[],tasks=(cache.taskBy[k.id]||[]).filter(t=>!t.done_reading),ls=lessonsOf(k.id);
     const av=window.READER?READER.available(k.prog,tasks):[],unsigned=rd.filter(r=>!r.parent_signed_at);
     return `${ls.length?`<p class="plesson">📅 Weekly lesson${ls.length>1?"s":""}: <b>${lessonsText(ls)}</b></p>`:""}
-      <h3>Reading assessments</h3>${planOf(k.id)?planLine(k,false):""}${as.length?ASSESS.summaryHTML(as[0])+(as.length>1?`<details class="pmore"><summary>Earlier assessments (${as.length-1})</summary>${as.slice(1).map(a=>ASSESS.summaryHTML(a)).join("")}</details>`:""):`<p class="tag">No assessment yet. ${k.tutor_id?"Your tutor":"The reading center"} does a short reading assessment to plan lessons, then one every quarter to show progress.</p>`}
+      <h3>Reading assessments</h3>${planOf(k.id)?planLine(k,false):""}${as.length?ASSESS.summaryHTML(as[0],{family:true})+(as.length>1?`<details class="pmore"><summary>Earlier assessments (${as.length-1})</summary>${as.slice(1).map(a=>ASSESS.summaryHTML(a,{family:true})).join("")}</details>`:""):`<p class="tag">No assessment yet. ${k.tutor_id?"Your tutor":"The reading center"} does a short reading assessment to plan lessons, then one every quarter to show progress.</p>`}
       <h3>Home reading</h3>
       ${unsigned.length?`<p class="pnote warn"><b>${unsigned.length} reading${unsigned.length===1?" needs":"s need"} your sign-off.</b> Listen to the recording, then sign below.</p>`:""}
       ${av.length?`<div class="rdlist">${av.map(({s:st,task})=>`<button class="rdstory ${rd.some(r=>r.story_id===st.id)?"read":"new"}" data-read="${st.id}" data-kidr="${esc(k.id)}" ${task?`data-task="${esc(task.id)}"`:""}><b>${esc(st.title)}</b><small>${task?`Assigned by the tutor${task.note?": "+esc(task.note):""}`:"Unlocked on the quest"}</small><em>Read now ›</em></button>`).join("")}</div>`
@@ -446,14 +450,14 @@ window.PORTAL=(()=>{
     const table=rs=>rs.length?`<div class="ptable scroll"><table class="stack"><thead><tr><th>Student</th><th>Grade</th><th>Last assessment</th><th>Overall</th><th>Need</th><th>Status</th>${plansOn()?"<th>Scheduled</th>":""}<th></th></tr></thead><tbody>${rs.map(row).join("")}</tbody></table></div>`:`<p class="tag">None.</p>`;
     const g=k=>rows.filter(r=>k.includes(r.st[0])),q=Math.floor(new Date().getMonth()/3)+1;
     const sect=(t,k)=>`<section class="ppanel"><h2>${t} <small>${g(k).length}</small></h2>${table(g(k))}</section>`;
-    return `<section class="ppanel"><h2>Reading assessments</h2><p class="tag">An initial assessment when a student starts${view==="admin"?" (an admin approves it before scheduling)":", which an admin approves"}, then one each quarter so families can see the progress. It is Q${q} now. Test in use: ${esc(ASSESS.DEFS[ASSESS.current].name)}. Tap a student for their full history.</p></section>
+    return `<section class="ppanel"><h2>Reading assessments</h2><p class="tag">An initial assessment when a student starts${view==="admin"?" (an admin approves it before scheduling)":", which an admin approves"}, then one each quarter so families can see the progress. It is Q${q} now. Initial: ${esc(ASSESS.DEFS["dcu-1"].name)}. Quarterly: ${esc(ASSESS.DEFS[ASSESS.current].name)}. Tap a student for their full history.</p></section>
       ${view==="admin"?sect("Waiting for approval",["wait"]):""}${sect("Needs an initial assessment",["none","redo"])}${sect("Quarterly assessment due",["due"])}${plansOn()?(()=>{const soon=rows.filter(r=>r.st[0]==="ok"&&!planOf(r.s.k.id)&&nextDue(r.s.k.id)&&nextDue(r.s.k.id)-new Date()<45*DAY);return soon.length?`<section class="ppanel"><h2>Coming due, not scheduled <small>${soon.length}</small></h2><p class="tag">Due by ${esc(nextDue(soon[0].s.k.id).toLocaleDateString())} for the new quarter. Tap Schedule to put each on a date.</p>${table(soon)}</section>`:""})():""}${view!=="admin"?sect("Waiting for approval",["wait"]):""}${sect("Up to date",["ok"])}`}
   function reviewAssess(a){if(!a)return;const s=cache.byId[a.kid_id];
     const box=modal(`<h2>Review ${esc(s?s.k.name:"student")}'s assessment</h2><p class="tag">Given by ${esc(pname(cache.people[a.given_by]))} · ${esc(new Date(a.given_at).toLocaleString())}</p>
       <div data-mkid="${esc(a.kid_id)}">${ASSESS.summaryHTML(a,{full:true})}</div><p class="tag">Lesson times the family can do: <b>${esc(prefText(a.preferences))}</b></p>
       <label class="pfield">Note <small>(optional; the tutor and family see it)</small><textarea id="arNote" rows="2" maxlength="1000"></textarea></label>
       <div class="pbtns"><button class="btn" id="arOk">Approve</button><button class="btn ghost" id="arNo">Return for changes</button><button class="btn ghost" id="arX">Close</button></div>`,true);
-    box.classList.add("wide");wireMetrics(box);box.querySelector("#arX").addEventListener("click",closeModal);
+    box.classList.add("wide");wireMetrics(box);wireExtras(box);box.querySelector("#arX").addEventListener("click",closeModal);
     const go=async ok=>{const {error}=await sb().rpc("review_assessment",{aid:a.id,approve:ok,note:box.querySelector("#arNote").value.trim()||null});if(error){toast(error.message);return}closeAll();toast(ok?"Approved. The student is ready on the Scheduling tab.":"Returned. The tutor can give the assessment again.");render(true)};
     box.querySelector("#arOk").addEventListener("click",()=>go(true));box.querySelector("#arNo").addEventListener("click",()=>go(false))}
 
