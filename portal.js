@@ -373,10 +373,13 @@ window.PORTAL=(()=>{
   const lessonText=l=>l?`${DAYN[l.weekday]}s at ${tm(l.start_min)} (${l.minutes} min) with ${esc(pname(cache.people[l.tutor_id]))}`:"";
   const storyName=id=>window.READER&&READER.story(id)?READER.story(id).title:id;
   // initial = the DCU assessment with two windows (live.js); quarterly = the standard screener (assess.js)
-  function startAssess(k0,kind){if(!window.ASSESS)return;const k=Object.assign({},k0,{mor_level:morOf(k0)});const last=assessOf(k.id).find(a=>a.version===ASSESS.current)||null,onSaved=()=>{closeAll();render(true)};
+  function startAssess(k0,kind){if(!window.ASSESS)return;const k=Object.assign({},k0,{mor_level:morOf(k0)});const last=assessOf(k.id).find(a=>a.version===ASSESS.current)||null,onSaved=async a=>{closeAll();await render(true);if(a&&a.id)openReport(a.id)};
     const std=()=>ASSESS.start({kid:k,kind,sb:sb(),last,toast,onSaved});
     if(kind==="initial"&&window.LIVEASSESS)LIVEASSESS.start({kid:k,sb:sb(),toast,onSaved,me:me&&me.display_name||"",fallback:std});else std()}
   function viewLive(id){const a=(cache.assess||[]).find(x=>x.id===id),s=a&&cache.byId[a.kid_id];if(s&&window.LIVEASSESS)LIVEASSESS.review({kid:s.k,assessmentId:id,sb:sb(),toast})}
+  // the staff-only summary report of a finished assessment (report.js)
+  function openReport(id){const a=(cache&&cache.assess||[]).find(x=>x.id===id),s=a&&cache.byId[a.kid_id];if(!s||!window.REPORT||view==="parent")return;
+    REPORT.open({kid:s.k,list:cache.assessBy[a.kid_id]||[],id,sb:sb(),people:cache.people,tutor:s.k.tutor_id&&cache.people[s.k.tutor_id]?pname(cache.people[s.k.tutor_id]):"",org:((cache.orgs||[]).find(o=>o.id===s.k.org_id)||{}).name,onLive:viewLive})}
   // MOR Level: kids.mor_level (supabase/mor_level.sql); before that is set up, the level saved with the last assessment
   const morOf=k=>k.mor_level!==undefined?k.mor_level:((assessOf(k.id).find(a=>a.scores&&a.scores.mor)||{scores:{}}).scores.mor||null);
   const morSel=k=>`<select class="morsel" data-mor="${esc(k.id)}" aria-label="MOR Level for ${esc(k.name)}"><option value="">Not set</option>${ASSESS.morOpts(morOf(k))}</select>`;
@@ -416,7 +419,7 @@ window.PORTAL=(()=>{
       const obs=new MutationObserver(()=>{if(!document.querySelector(".rdx")){obs.disconnect();if(!cache)render(true)}});obs.observe(document.body,{childList:true})})});
     root.querySelectorAll("[data-assess]").forEach(b=>{if(b._w)return;b._w=1;b.addEventListener("click",e=>{e.stopPropagation();const s=cache.byId[b.dataset.assess];startAssess(s.k,b.dataset.kind)})});
     root.querySelectorAll("[data-mor]").forEach(b=>{if(b._w)return;b._w=1;["click","keydown"].forEach(x=>b.addEventListener(x,e=>e.stopPropagation()));b.addEventListener("change",()=>setMor(b))});
-    root.querySelectorAll("[data-lview]").forEach(b=>{if(b._w)return;b._w=1;b.addEventListener("click",e=>{e.stopPropagation();viewLive(b.dataset.lview)})});
+    root.querySelectorAll("[data-report]").forEach(b=>{if(b._w)return;b._w=1;b.addEventListener("click",e=>{e.stopPropagation();openReport(b.dataset.report)})});
     root.querySelectorAll("[data-areview]").forEach(b=>{if(b._w)return;b._w=1;b.addEventListener("click",e=>{e.stopPropagation();reviewAssess((cache.assess||[]).find(a=>a.id===b.dataset.areview))})});
     root.querySelectorAll("[data-match]").forEach(b=>{if(b._w)return;b._w=1;b.addEventListener("click",e=>{e.stopPropagation();matchTutors(cache.byId[b.dataset.match])})});
     root.querySelectorAll("[data-assign]").forEach(b=>{if(b._w)return;b._w=1;b.addEventListener("click",e=>{e.stopPropagation();assignReader(b.dataset.assign||null)})});
@@ -465,7 +468,7 @@ window.PORTAL=(()=>{
       <h3>Reading assessments <span class="pstatus ${st[2]}">${esc(st[1])}</span></h3>
       <div class="pbtnsrow">${!ok.length?`<button class="btn" data-assess="${esc(k.id)}" data-kind="initial">${inProgress(k.id)?"Continue":"Start"} initial assessment</button>`:`<button class="btn ${st[0]==="due"?"":"ghost"}" data-assess="${esc(k.id)}" data-kind="quarterly">Start quarterly assessment</button>`}
         ${view==="admin"&&sub?`<button class="btn ghost" data-areview="${esc(sub.id)}">Review and approve</button>`:""}</div>${inProgress(k.id)?`<p>${progTag(k.id)}</p>`:""}${planLine(k,true)}
-      ${as.length?ASSESS.summaryHTML(as[0],{full:true})+(as.length>1?`<details class="pmore"><summary>Earlier assessments (${as.length-1})</summary>${as.slice(1).map(a=>ASSESS.summaryHTML(a,{full:true})).join("")}</details>`:""):""}
+      ${as.length?ASSESS.summaryHTML(as[0],{full:true})+(window.REPORT?REPORT.history(as,cache.people):""):""}
       <h3>Home readings</h3><div class="pbtnsrow"><button class="btn ghost" data-assign="${esc(k.id)}">Assign a home reader</button></div>
       ${tasks.length?`<p class="tag">Assigned: ${tasks.map(t=>`${esc(storyName(t.story_id))} <button class="linkbtn" data-untask="${esc(t.id)}">cancel</button>`).join(" · ")}</p>`:""}
       ${rd.length?`<ul class="prds">${rd.slice(0,8).map(r=>readingItem(r,{review:true})).join("")}</ul>`:`<p class="tag">No home readings yet.</p>`}`}
@@ -473,7 +476,7 @@ window.PORTAL=(()=>{
   // ---------- assessments tab ----------
   function assessTab(){const rows=cache.stats.map(s=>({s,st:assessState(s),last:assessOf(s.k.id)[0]}));
     const row=r=>`<tr data-kid="${esc(r.s.k.id)}" data-mkid="${esc(r.s.k.id)}" tabindex="0"><td><span class="pwho">${(HEROES[r.s.k.avatar]||HEROES.kyle).svg}<b>${esc(r.s.k.name)}</b></span></td><td data-l="MOR Level">${morSel(r.s.k)}</td>
-      <td data-l="Last">${r.last?`${esc(r.last.kind==="initial"?"Initial":"Quarterly")} · ${esc(new Date(r.last.given_at).toLocaleDateString())}`:inProgress(r.s.k.id)?"":"–"}${progTag(r.s.k.id)}</td><td data-l="Overall">${r.last&&r.last.scores&&r.last.scores.composite!=null?`<button class="linkbtn" data-metric="composite">${r.last.scores.composite}%</button>${r.last.scores.incomplete?` <small class="tag">partial</small>`:""}`:"–"}</td>
+      <td data-l="Last">${r.last?`${esc(r.last.kind==="initial"?"Initial":"Quarterly")} · ${esc(new Date(r.last.given_at).toLocaleDateString())} <button class="linkbtn" data-report="${esc(r.last.id)}">Report</button>`:inProgress(r.s.k.id)?"":"–"}${progTag(r.s.k.id)}</td><td data-l="Overall">${r.last&&r.last.scores&&r.last.scores.composite!=null?`<button class="linkbtn" data-metric="composite">${r.last.scores.composite}%</button>${r.last.scores.incomplete?` <small class="tag">partial</small>`:""}`:"–"}</td>
       <td data-l="Need">${r.last?needTag(r.last.need):""}</td><td><span class="pstatus ${r.st[2]}">${esc(r.st[1])}</span></td>${plansOn()?`<td data-l="Scheduled">${planOf(r.s.k.id)?`<button class="linkbtn" data-aplan="${esc(r.s.k.id)}">${esc(shortDate(planOf(r.s.k.id).due_on))}</button>`:`<button class="linkbtn" data-aplan="${esc(r.s.k.id)}">Schedule</button>`}</td>`:""}
       <td>${r.st[0]==="none"||r.st[0]==="redo"?`<button class="btn" data-assess="${esc(r.s.k.id)}" data-kind="initial">${inProgress(r.s.k.id)?"Continue":"Start initial"}</button>`:r.st[0]==="wait"?(view==="admin"?`<button class="btn" data-areview="${esc(initialOf(r.s.k.id).id)}">Review</button>`:""):`<button class="btn ${r.st[0]==="due"?"":"ghost"}" data-assess="${esc(r.s.k.id)}" data-kind="quarterly">Quarterly</button>`}</td></tr>`;
     const table=rs=>rs.length?`<div class="ptable scroll"><table class="stack"><thead><tr><th>Student</th><th>MOR Level</th><th>Last assessment</th><th>Overall</th><th>Need</th><th>Status</th>${plansOn()?"<th>Scheduled</th>":""}<th></th></tr></thead><tbody>${rs.map(row).join("")}</tbody></table></div>`:`<p class="tag">None.</p>`;

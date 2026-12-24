@@ -26,6 +26,16 @@ window.LIVEASSESS=(()=>{
     const f=st.flu.find(f=>correct(f)!=="");if(f){const w=correct(f);o.fluency={wcpm:w,read:+f.read,errors:+f.errors||0,seconds:60,accuracy:+f.read?Math.round(w/+f.read*100):0,passage:f.title||""};if(+f.wpmGrade)o.fluency.benchmark=+f.wpmGrade}
     const p=["sounds","phon","sight","decode"].filter(k=>o[k]).map(k=>o[k].score/o[k].max);o.composite=p.length?Math.round(p.reduce((a,b)=>a+b,0)/p.length*100):null;return o}
 
+  // the part-by-part results for the summary report: names and totals only, never the test's words
+  function detail(body,st0){const st=Object.assign(blank(),st0||{}),S=body.sections,by=k=>S.find(x=>x.key===k),groups=(k,pre)=>by(k).groups.map(g=>{const t=tally(by(k),g.items,st);return [g.label,t.score,t.max,"",pre+g.label]}).filter(r=>r[2]);
+    const f=st.flu.find(x=>correct(x)!=="")||st.flu.find(x=>x&&(x.level||x.comp))||{};
+    return {skills:S.filter(s=>s.rate).map(s=>{const t=tally(s,itemsOf(s),st),r=st.rate[s.key];return [s.title,t.score,t.max,r?((S.find(x=>x.scale)||{scale:[]}).scale[r-1]||""):"",s.title]}).filter(r=>r[2]||r[3]),
+      phonograms:groups("phono","Phonograms "),nonsense:groups("nonsense",""),sight:groups("sight","Sight words "),
+      readErrors:body.errors.map(e=>[e[1]+"s",errCount(st,e[0],body)]).filter(e=>e[1]),spellErrors:body.errors.map(e=>[e[1]+"s",spellCount(st,e[0])]).filter(e=>e[1]),
+      writing:itemsOf(by("writing")).map(x=>{const r=st.items[x.id];if(!r)return null;const v=[r.m&&r.m[0]===1?"right":r.m&&r.m[0]===0?"needs work":"",r.n,(r.f||{}).Reversed&&"reversed "+r.f.Reversed].filter(Boolean).join(", ");return v?[x.c.replace(/^(Write|Say) (your |the )?/,"").replace(/^./,c=>c.toUpperCase())+(/^Say /.test(x.c)?", aloud":""),v]:null}).filter(Boolean),
+      fluency:{level:f.level||"",comp:f.comp||""},notes:st.sum.notes||"",assessor:st.sum.assessor||""}}
+  async function detailFor(sb,state){const c=await content(sb);return c.body?detail(c.body,state):null}
+
   const blank=()=>({items:{},rate:{},order:{},form:{},checks:{},flu:[{},{}],spell:{},read:{},sp:{},sum:{},notes:{},opts:{consent:false,rec:true},prefs:{days:[],parts:[]},need:null,pos:{s:0,i:0}});
 
   // ---------- open: continue, start new, or explain what is missing ----------
@@ -275,9 +285,10 @@ window.LIVEASSESS=(()=>{
       const grade=st.form.grade||null;let id=row.assessment_id;
       if(!id){const {data,error}=await sb.from("assessments").insert({kid_id:kid.id,kind:"initial",version:CONTENT,grade,scores:t,level:st.sum.sight||null,need:st.need,notes:null,progress:null,preferences:st.prefs}).select().single();if(error){b.disabled=false;msg.textContent="Could not save: "+error.message;return}id=row.assessment_id=data.id}
       const {error}=await sb.from("assess_sessions").update({status:"done",assessment_id:id,finished_at:new Date().toISOString()}).eq("id",row.id);if(error){b.disabled=false;msg.textContent="Could not finish: "+error.message+". Try again.";return}
+      try{await sb.from("assess_reports").update({data:detail(body,st)}).eq("assessment_id",id)}catch(e){}
       if(grade&&grade!==kid.grade){try{await sb.rpc("set_grade",{kid:kid.id,g:grade})}catch(e){}}
       if(st.mor&&st.mor!==kid.mor_level){try{await sb.rpc("set_mor_level",{kid:kid.id,lvl:st.mor})}catch(e){}}
-      setScreen({v:"done"});await new Promise(r=>setTimeout(r,400));close();toast(`Saved. ${name}'s assessment is waiting for an admin to approve it.`);onSaved&&onSaved()}
+      setScreen({v:"done"});await new Promise(r=>setTimeout(r,400));close();toast(`Saved. ${name}'s assessment is waiting for an admin to approve it.`);onSaved&&onSaved({id,kid_id:kid.id})}
 
     // ----- open and close -----
     function keys(e){if(!host||host.querySelector(".lvask2")||e.ctrlKey||e.metaKey||e.altKey||/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName))return;if(sec().type!=="items"||list)return;
@@ -291,5 +302,5 @@ window.LIVEASSESS=(()=>{
     const untouched=()=>!Object.values(st.items).some(r=>Object.keys(r.m||{}).length||r.n||r.e||r.f)&&!Object.values(st.checks).some(Boolean)&&!Object.keys(st.rate).length&&!Object.keys(st.spell).length&&!Object.keys(st.read).length&&!Object.keys(st.sp).length&&!st.sum.notes&&!st.need&&!st.opts.shared&&!st.opts.consent&&!clipCount()&&!st.flu.some(f=>f&&Object.values(f).some(v=>v&&typeof v==="string"))&&!Object.entries(st.form).some(([k,v])=>v&&!["name","grade","date"].includes(k));
     $("#lvClose").onclick=async()=>{if(!done&&untouched()){dirty=false;clearTimeout(timer);clipStop();if(saving)await saving;await sb.from("assess_sessions").delete().eq("id",row.id);try{localStorage.removeItem(bk)}catch(e){}close();if(onSaved)onSaved();return}const b=$("#lvClose");clipStop();b.disabled=true;await new Promise(r=>setTimeout(r,150));for(let i=0;i<20&&(queue.length||uploading);i++)await new Promise(r=>setTimeout(r,300));const ok=done&&!dirty||await save();if(!ok&&!b.classList.contains("armed")){b.disabled=false;b.classList.add("armed");b.textContent="Not saved online. Close anyway?";return}close();if(!done&&onSaved)onSaved()};
     if(!done){if(!st.sum.assessor&&me)st.sum.assessor=me;connect();side()}draw();if(done)saveMsg("")}
-  return {start,review,totals,ID:CONTENT};
+  return {start,review,totals,detailFor,ID:CONTENT};
 })();
