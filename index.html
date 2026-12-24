@@ -808,15 +808,16 @@ body{background:var(--bg) linear-gradient(170deg,var(--sky1) 0%,var(--sky2) 55%,
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js"></script>
-<link rel="stylesheet" href="portal.css?v=11">
-<script src="portal.js?v=11"></script>
-<script src="charts.js?v=11"></script>
-<script src="assess.js?v=11"></script>
-<script src="reader.js?v=11"></script>
-<script src="chat.js?v=11"></script>
-<link rel="stylesheet" href="live.css?v=11">
-<script src="livelink.js?v=11"></script>
-<script src="live.js?v=11"></script>
+<link rel="stylesheet" href="portal.css?v=12">
+<script src="portal.js?v=12"></script>
+<script src="charts.js?v=12"></script>
+<script src="assess.js?v=12"></script>
+<script src="reader.js?v=12"></script>
+<script src="chat.js?v=12"></script>
+<link rel="stylesheet" href="live.css?v=12">
+<link rel="stylesheet" href="pro.css?v=12">
+<script src="livelink.js?v=12"></script>
+<script src="live.js?v=12"></script>
 
 <div class="ambient" id="ambient" aria-hidden="true"></div>
 <section class="landing" id="landing">
@@ -2339,6 +2340,7 @@ const CERTS=[
   {name:"Fluent Reader",desc:"Reading fluency games",ids:NEW_GAMES.filter(g=>g.group==="Reading fluency").map(g=>g.id)}
 ];
 function showScreen(which){
+  if(which!=="dash"&&window.PORTAL&&PORTAL.look)PORTAL.look(false);
   $("#landing").hidden=which!=="landing";$("#account").hidden=which!=="account";$("#kids").hidden=which!=="kids";$("#dash").hidden=which!=="dash";if(which==="landing"&&window.CLOUD)CLOUD.paintLanding();$("#certs").hidden=which!=="certs";$("#app").hidden=which!=="app";$("#journey").hidden=which!=="journey";if(which==="journey")renderJourney();
   $("#wiz").hidden=["landing","account","kids","dash"].includes(which);
   if(which==="certs")renderCerts();

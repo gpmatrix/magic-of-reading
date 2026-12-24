@@ -521,3 +521,4 @@ small.up{color:#1f8a3a!important;font-weight:700}small.down{color:#c0392b!import
 @media (max-width:700px){.tcd li button{grid-template-columns:92px minmax(0,1fr)}.tcd li small{grid-column:2}}
 .morsel{min-height:40px;padding:6px 10px;border-radius:10px;border:2px solid var(--line);background:var(--bg);color:var(--fg);font:inherit;font-weight:600}.morline{display:flex;align-items:center;gap:10px;margin:12px 0 4px}
 .tcplan.half{left:46%;right:3px;width:auto;box-shadow:0 0 0 2px var(--card,#fff)}
+:root[data-theme="dark"] .tcalcol{background-color:#211d33}:root[data-theme="dark"] .tclesson{color:#1d1934}:root[data-theme="dark"] .tcagenda li.blk{background:#2c2742;color:#ddd6f0}:root[data-theme="dark"] .askmsg.bot .askbub{background:#2a2545;color:#f3eefe}:root[data-theme="dark"] .askchip{background:#2a2545;color:#e6dcff;border-color:#3d3566}

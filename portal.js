@@ -13,6 +13,22 @@ window.PORTAL=(()=>{
   const setting=(k,d)=>settings[k]!==undefined?settings[k]:d;
   const inactiveDays=()=>+setting("inactive_days",14)||14;
 
+  // ---------- how the admin portal looks: style and light/dark, remembered on this device ----------
+  const lsGet=(k,d)=>{try{return localStorage.getItem(k)||d}catch(e){return d}},lsSet=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
+  const LOOK={style:lsGet("mor_pstyle","play")==="pro"?"pro":"play",theme:lsGet("mor_ptheme","auto"),before:undefined,darkQ:window.matchMedia?matchMedia("(prefers-color-scheme: dark)"):null};
+  // on = the admin portal is showing; anywhere else the app goes back to how it was
+  function look(on){const h=document.documentElement;
+    if(!on){if(LOOK.before!==undefined){delete h.dataset.pstyle;if(LOOK.before)h.dataset.theme=LOOK.before;else delete h.dataset.theme;LOOK.before=undefined}return}
+    if(LOOK.before===undefined)LOOK.before=h.dataset.theme||null;
+    h.dataset.theme=LOOK.theme==="light"||LOOK.theme==="dark"?LOOK.theme:LOOK.before||(LOOK.darkQ&&LOOK.darkQ.matches?"dark":"light");
+    if(LOOK.style==="pro"){h.dataset.pstyle="pro";if(!document.getElementById("proFont")){const l=document.createElement("link");l.id="proFont";l.rel="stylesheet";l.href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400..700&display=swap";document.head.appendChild(l)}}else delete h.dataset.pstyle;
+    showTab()}
+  if(LOOK.darkQ&&LOOK.darkQ.addEventListener)LOOK.darkQ.addEventListener("change",()=>{if(LOOK.before!==undefined)look(true)});
+  // on narrow screens the Professional tabs scroll sideways: keep the open one in view
+  function showTab(){const n=document.querySelector("#dash .ptabs"),b=n&&n.querySelector(".on");if(b&&n.scrollWidth>n.clientWidth)n.scrollLeft=b.offsetLeft-(n.clientWidth-b.offsetWidth)/2}
+  const lookHTML=()=>{const o=(v,n,c)=>`<option value="${v}" ${v===c?"selected":""}>${n}</option>`;
+    return `<div class="plook"><label>Style <select id="pStyle">${o("play","Playful",LOOK.style)}${o("pro","Professional",LOOK.style)}</select></label><label>Colors <select id="pTheme">${o("auto","Match device",LOOK.theme)}${o("light","Light",LOOK.theme)}${o("dark","Dark",LOOK.theme)}</select></label></div>`};
+
   // ---------- settings everyone uses ----------
   async function loadSettings(){if(!C()||!C().sb)return;try{const {data,error}=await sb().from("app_settings").select("key,value");if(error)return;settings={};(data||[]).forEach(r=>settings[r.key]=r.value);applySettings()}catch(e){}}
   function applySettings(){
@@ -137,13 +153,14 @@ window.PORTAL=(()=>{
     me=C().profile()||me;if(!me){toast("Dashboards need the roles update in Supabase. Ask your admin to run supabase/roles.sql.");return}
     if(v==="admin"&&me.role!=="admin")v=me.role==="tutor"?"tutor":"parent";if(v==="tutor"&&me.role==="parent")v="parent";
     if(view!==v){cache=null;tab=v==="admin"?"overview":"main"}view=v;
-    showScreen("dash");const root=$("#dash");
+    showScreen("dash");look(v==="admin");const root=$("#dash");
     const tabs=v==="admin"?[["overview","Overview"],["ask","Ask"],...(me.is_super?[["orgs","Organizations"]]:[]),["students","Students"],["assess","Assessments"],["schedule","Scheduling"],["tutors","Tutors"],["people","People & roles"],["messages","Messages"],["settings","Settings"],["preview","Device preview"]]:v==="tutor"?[["main","My students"],["assess","Assessments"],["readings","Home readings"],["schedule","My schedule"],["messages","Messages"]]:[["main","My children"],["messages","Messages"]];
     if(!tabs.some(t=>t[0]===tab))tab=tabs[0][0];
-    root.innerHTML=`<header class="phead"><div class="ptitle"><div class="ring logo still" aria-hidden="true">${logoSVG()}</div><div><h1>${v==="admin"?"Admin portal":v==="tutor"?"Tutor dashboard":"Progress reports"}</h1><p class="tag">${esc(pname(me))} · ${esc(me.is_super?"MOR super admin":roleName(me.role))}<span id="pOrgName"></span></p></div></div>
+    root.innerHTML=`<header class="phead"><div class="ptitle"><div class="ring logo still" aria-hidden="true">${logoSVG()}</div><div><h1>${v==="admin"?"Admin portal":v==="tutor"?"Tutor dashboard":"Progress reports"}</h1><p class="tag">${esc(pname(me))} · ${esc(me.is_super?"MOR super admin":roleName(me.role))}<span id="pOrgName"></span></p></div></div>${v==="admin"?lookHTML():""}
       <div class="pactions"><button class="mailbtn" id="pMail"></button>${me.role!=="parent"&&v!=="parent"?`<button class="btn ghost" id="pMine">My children</button>`:""}${me.role==="admin"&&v!=="admin"?`<button class="btn ghost" id="pAdm">Admin portal</button>`:""}<button class="btn ghost" id="pGames">Play games</button><button class="btn ghost" id="pOut">Sign out</button></div></header>
       <nav class="ptabs" role="tablist">${tabs.map(([k,n])=>`<button role="tab" data-tab="${k}" class="${k===tab?"on":""}">${n}</button>`).join("")}</nav>${v==="admin"&&me.is_super?`<div class="porgbar"><label>Organization<select id="pOrgSel"><option value="">All organizations</option></select></label><span class="tag small">You see every organization as the MOR super admin.</span></div>`:""}<div id="pbody" class="pbody"><p class="tag">Loading…</p></div>`;
-    root.querySelectorAll(".ptabs button").forEach(b=>b.addEventListener("click",()=>{tab=b.dataset.tab;root.querySelectorAll(".ptabs button").forEach(x=>x.classList.toggle("on",x===b));render()}));
+    root.querySelectorAll(".ptabs button").forEach(b=>b.addEventListener("click",()=>{tab=b.dataset.tab;root.querySelectorAll(".ptabs button").forEach(x=>x.classList.toggle("on",x===b));showTab();render()}));
+    if(v==="admin"){$("#pStyle").addEventListener("change",e=>{LOOK.style=e.target.value;lsSet("mor_pstyle",LOOK.style);look(true)});$("#pTheme").addEventListener("change",e=>{LOOK.theme=e.target.value;lsSet("mor_ptheme",LOOK.theme);look(true)});showTab()}
     $("#pGames").addEventListener("click",()=>{C().kid()?showScreen("app"):C().showKids()});
     $("#pOut").addEventListener("click",()=>C().signOut());
     const pm=$("#pMine");if(pm)pm.addEventListener("click",()=>open("parent"));const pa=$("#pAdm");if(pa)pa.addEventListener("click",()=>open("admin"));
@@ -840,34 +857,34 @@ window.PORTAL=(()=>{
     const bands=[[-125,-114.6,0],[-114.6,-101.5,1],[-101.5,-86.8,2],[-86.8,-66,3]];
     const spark=(x,y,s,dl)=>`<path class="jspark" style="animation-delay:${dl}s" transform="translate(${x} ${y}) scale(${s})" d="M0-8L2-2 8 0 2 2 0 8-2 2-8 0-2-2z" fill="#fff"/>`;
     const cloud=(x,y,s)=>`<g class="jcloud" transform="translate(${x} ${y}) scale(${s})"><circle r="14" fill="#fff"/><circle cx="16" cy="-6" r="18" fill="#fff"/><circle cx="34" r="14" fill="#fff"/><rect x="-14" width="62" height="14" rx="7" fill="#fff"/></g>`;
-    const tree=(x,y,c)=>`<g transform="translate(${x} ${y}) scale(.55)"><rect x="-4" y="-6" width="8" height="18" rx="2" fill="#8b5a2b"/><circle cy="-22" r="18" fill="${c}"/><circle cx="-12" cy="-12" r="12" fill="${c}"/><circle cx="12" cy="-12" r="12" fill="${c}"/></g>`;
+    const tree=(x,y,c)=>`<g class="mdeco" transform="translate(${x} ${y}) scale(.55)"><rect x="-4" y="-6" width="8" height="18" rx="2" fill="#8b5a2b"/><circle cy="-22" r="18" fill="${c}"/><circle cx="-12" cy="-12" r="12" fill="${c}"/><circle cx="12" cy="-12" r="12" fill="${c}"/></g>`;
     const ZN=["Pacific","Mountain","Central","Eastern"];
     const placed=[];const pins=Object.entries(groups).sort((a,b)=>a[1].n-b[1].n).map(([z,g],i)=>{const [x,y]=place(z),r=9+Math.sqrt(g.n/mx)*16,hw=(label(z).length+String(g.n).length+3)*4.6+14;let ly=y-r-16;if(placed.some(p=>Math.abs(p.x-x)<p.hw+hw&&Math.abs(p.y-ly)<28)&&y+r+18<505)ly=y+r+18;placed.push({x,y:ly,hw});
-      return `<g class="mpin" style="--d:${(i*.15).toFixed(2)}s" tabindex="0"><title>${esc(label(z))}: ${g.n} sign-in${g.n===1?"":"s"} by ${g.users.size} ${g.users.size===1?"person":"people"}</title><circle class="mglow" cx="${x}" cy="${y}" r="${r+8}" fill="#ffe36b" opacity=".35"/><circle cx="${x}" cy="${y}" r="${r}" fill="#ffc93c" stroke="#c98a00" stroke-width="3"/><path transform="translate(${x} ${y}) scale(${(r/15).toFixed(2)})" d="M0-9l2.700 5.800 6.300.8-4.700 4.300 1.300 6.300L0 4.300l-5.600 2.900 1.300-6.300-4.700-4.300 6.300-.8z" fill="#fff"/><g transform="translate(${x} ${ly})"><rect x="${-hw}" y="-13" width="${hw*2}" height="24" rx="12" fill="#fff"/><text y="4" text-anchor="middle" font-family="Fredoka,sans-serif" font-weight="700" font-size="14" fill="#4a2a86">${esc(label(z))} · ${g.n}</text></g></g>`}).join("");
+      return `<g class="mpin" style="--d:${(i*.15).toFixed(2)}s" tabindex="0"><title>${esc(label(z))}: ${g.n} sign-in${g.n===1?"":"s"} by ${g.users.size} ${g.users.size===1?"person":"people"}</title><circle class="mglow" cx="${x}" cy="${y}" r="${r+8}" fill="#ffe36b" opacity=".35"/><circle class="mdot" cx="${x}" cy="${y}" r="${r}" fill="#ffc93c" stroke="#c98a00" stroke-width="3"/><path class="mstar" transform="translate(${x} ${y}) scale(${(r/15).toFixed(2)})" d="M0-9l2.700 5.800 6.300.8-4.700 4.300 1.300 6.300L0 4.300l-5.600 2.900 1.300-6.300-4.700-4.300 6.300-.8z" fill="#fff"/><g transform="translate(${x} ${ly})"><rect class="mlab" x="${-hw}" y="-13" width="${hw*2}" height="24" rx="12" fill="#fff"/><text y="4" text-anchor="middle" font-family="Fredoka,sans-serif" font-weight="700" font-size="14" fill="#4a2a86">${esc(label(z))} · ${g.n}</text></g></g>`}).join("");
     const total=list.length,people=new Set(list.map(x=>x.user_id)).size;
     return `<div class="pmap"><svg viewBox="0 0 1000 520" role="img" aria-label="Map of sign-ins by region">
       <defs><linearGradient id="msky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5b4bc4"/><stop offset=".6" stop-color="#9a6fd6"/><stop offset="1" stop-color="#f4b8d4"/></linearGradient>
         ${LANDS.map((l,i)=>`<linearGradient id="mland${i}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${l.c1}"/><stop offset="1" stop-color="${l.c2}"/></linearGradient>`).join("")}<clipPath id="mclip"><path d="${d}"/></clipPath></defs>
-      <rect width="1000" height="520" fill="url(#msky)"/>
-      <g opacity=".55">${["#e2473f","#f28a1c","#ffc93c","#3fae4a","#2f8fd1","#8b47c9"].map((c,i)=>`<path d="M${150+i*12} 520 A${350-i*12} ${350-i*12} 0 0 1 ${850-i*12} 520" stroke="${c}" stroke-width="12" fill="none"/>`).join("")}</g>
+      <rect class="msky" width="1000" height="520" fill="url(#msky)"/>
+      <g class="mdeco" opacity=".55">${["#e2473f","#f28a1c","#ffc93c","#3fae4a","#2f8fd1","#8b47c9"].map((c,i)=>`<path d="M${150+i*12} 520 A${350-i*12} ${350-i*12} 0 0 1 ${850-i*12} 520" stroke="${c}" stroke-width="12" fill="none"/>`).join("")}</g>
       ${[...Array(26)].map((_,i)=>spark((i*137+40)%1000,(i*61+20)%160,.5+(i%3)*.25,(i%7)*.4)).join("")}
       ${cloud(30,80,1)}${cloud(880,70,1.2)}${cloud(560,470,.8)}
-      <path d="${d}" fill="#000" opacity=".12" transform="translate(6 9)"/>
-      <g clip-path="url(#mclip)">${bands.map(([a,b,i])=>`<rect x="${px(a)}" y="0" width="${px(b)-px(a)}" height="520" fill="url(#mland${i})"/>`).join("")}
-        ${bands.slice(1).map(([a])=>`<path d="M${px(a)} 0V520" stroke="#fff" stroke-width="3" stroke-dasharray="2 10" stroke-linecap="round" opacity=".8"/>`).join("")}
+      <path class="mdeco" d="${d}" fill="#000" opacity=".12" transform="translate(6 9)"/>
+      <g clip-path="url(#mclip)">${bands.map(([a,b,i])=>`<rect class="mband ${i%2?"odd":""}" x="${px(a)}" y="0" width="${px(b)-px(a)}" height="520" fill="url(#mland${i})"/>`).join("")}
+        ${bands.slice(1).map(([a])=>`<path class="mline" d="M${px(a)} 0V520" stroke="#fff" stroke-width="3" stroke-dasharray="2 10" stroke-linecap="round" opacity=".8"/>`).join("")}
         ${[[-120,44],[-111,46],[-105,35],[-98,44],[-92,34],[-85,40],[-78,37],[-90,46],[-116,38],[-101,31]].map(([lo,la],i)=>tree(px(lo),py(la),["#3e9a4c","#2b8a7c","#7a5ac9","#e3a611"][Math.min(3,Math.floor((lo+125)/14.75))])).join("")}</g>
-      <path d="${d}" fill="none" stroke="#fff" stroke-width="4" stroke-linejoin="round"/>
-      ${bands.map(([a,b,i])=>`<g transform="translate(${(px(a)+px(b))/2} 22)"><rect x="-62" y="-14" width="124" height="26" rx="13" fill="${LANDS[i].c1}" stroke="#fff" stroke-width="2"/><text y="5" text-anchor="middle" font-family="Fredoka,sans-serif" font-weight="700" font-size="14" fill="${LANDS[i].ink}">${ZN[i]} time</text></g>`).join("")}
-      <g transform="translate(60 418)"><rect width="190" height="92" rx="16" fill="#fff" opacity=".25"/><text x="10" y="84" font-family="Fredoka,sans-serif" font-size="12" font-weight="600" fill="#fff">Alaska</text></g>
-      <g transform="translate(310 432)"><rect width="84" height="78" rx="16" fill="#fff" opacity=".25"/><text x="10" y="70" font-family="Fredoka,sans-serif" font-size="12" font-weight="600" fill="#fff">Hawaii</text></g>
-      <g transform="translate(930 120) scale(.9)"><rect x="-40" y="-60" width="80" height="60" fill="#fdf3ff"/><rect x="-52" y="-84" width="24" height="84" fill="#fff"/><rect x="28" y="-84" width="24" height="84" fill="#fff"/><rect x="-14" y="-100" width="28" height="100" fill="#fff"/><path d="M-56-84l16-26 16 26zM24-84l16-26 16 26z" fill="#4d7fe0"/><path d="M-18-100l18-30 18 30z" fill="#e2473f"/><path d="M-10 0v-22a10 10 0 0 1 20 0V0z" fill="#8b5a2b"/></g>
+      <path class="mout" d="${d}" fill="none" stroke="#fff" stroke-width="4" stroke-linejoin="round"/>
+      ${bands.map(([a,b,i])=>`<g class="mzone" transform="translate(${(px(a)+px(b))/2} 22)"><rect x="-62" y="-14" width="124" height="26" rx="13" fill="${LANDS[i].c1}" stroke="#fff" stroke-width="2"/><text y="5" text-anchor="middle" font-family="Fredoka,sans-serif" font-weight="700" font-size="14" fill="${LANDS[i].ink}">${ZN[i]} time</text></g>`).join("")}
+      <g class="minset" transform="translate(60 418)"><rect width="190" height="92" rx="16" fill="#fff" opacity=".25"/><text x="10" y="84" font-family="Fredoka,sans-serif" font-size="12" font-weight="600" fill="#fff">Alaska</text></g>
+      <g class="minset" transform="translate(310 432)"><rect width="84" height="78" rx="16" fill="#fff" opacity=".25"/><text x="10" y="70" font-family="Fredoka,sans-serif" font-size="12" font-weight="600" fill="#fff">Hawaii</text></g>
+      <g class="mdeco" transform="translate(930 120) scale(.9)"><rect x="-40" y="-60" width="80" height="60" fill="#fdf3ff"/><rect x="-52" y="-84" width="24" height="84" fill="#fff"/><rect x="28" y="-84" width="24" height="84" fill="#fff"/><rect x="-14" y="-100" width="28" height="100" fill="#fff"/><path d="M-56-84l16-26 16 26zM24-84l16-26 16 26z" fill="#4d7fe0"/><path d="M-18-100l18-30 18 30z" fill="#e2473f"/><path d="M-10 0v-22a10 10 0 0 1 20 0V0z" fill="#8b5a2b"/></g>
       ${pins}
       ${!total?`<text x="500" y="260" text-anchor="middle" font-family="Fredoka,sans-serif" font-weight="700" font-size="22" fill="#4a2a86">No sign-ins yet in this period</text>`:""}
     </svg>
-    <div class="pmapfoot"><span><b>${total}</b> sign-in${total===1?"":"s"} by <b>${people}</b> ${people===1?"person":"people"}</span>${Object.keys(away).length?`<span class="paway">Faraway lands: ${Object.entries(away).map(([z,g])=>`<b>${esc(label(z))}</b> ${g.n}`).join(" · ")}</span>`:""}<span class="tag small">Placed by each device's time zone, so a marker covers a whole region.</span></div></div>`}
+    <div class="pmapfoot"><span><b>${total}</b> sign-in${total===1?"":"s"} by <b>${people}</b> ${people===1?"person":"people"}</span>${Object.keys(away).length?`<span class="paway"><span class="onlyplay">Faraway lands</span><span class="onlypro">Other time zones</span>: ${Object.entries(away).map(([z,g])=>`<b>${esc(label(z))}</b> ${g.n}`).join(" · ")}</span>`:""}<span class="tag small">Placed by each device's time zone, so a marker covers a whole region.</span></div></div>`}
 
   return {
-    loadSettings,
+    look,loadSettings,
     async onSignIn(profile,{interactive,resumingKid}={}){me=profile;cache=null;if(!me)return;try{await fetchUnread()}catch(e){}if(unreadList.length&&!resumingKid)inbox();if(!$("#landing").hidden)C().paintLanding()},
     unread:()=>unreadList.length,inbox,open,toast,
     reset(){me=null;unreadList=[];cache=null;view="";closeModal()}
