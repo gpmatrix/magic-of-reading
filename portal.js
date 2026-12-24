@@ -95,12 +95,13 @@ window.PORTAL=(()=>{
     d.orgs=await tryAll((a,b)=>sb().from("orgs").select("*").order("created_at").range(a,b));d.v2=d.orgs!==null;
     if(d.v2){d.assess=await byIds("assessments","*","given_at");d.readings=await byIds("readings","*","created_at");d.tasks=await byIds("reading_tasks","*","created_at");
       d.lessons=await tryAll((a,b)=>sb().from("lessons").select("*").eq("active",true).range(a,b));
+      d.sess=role==="parent"?[]:await byIds("assess_sessions","id,kid_id,status,started_at,updated_at","started_at");
       d.plans=await byIds("assess_plans","*","due_on");d.tinfo={};const ti=role==="parent"?[]:await tryAll((a,b)=>sb().from("tutor_info").select("*").range(a,b));(ti||[]).forEach(t=>d.tinfo[t.tutor_id]=t)}
     if(me.is_super&&orgFilter&&role==="admin"){const ok=x=>x.org_id===orgFilter;d.kids=d.kids.filter(ok);const ks=new Set(d.kids.map(k=>k.id));d.plays=d.plays.filter(p=>ks.has(p.kid_id));d.logins=d.logins.filter(ok);if(d.invites)d.invites=d.invites.filter(ok);
-      Object.keys(d.people).forEach(id=>{if(d.people[id].org_id!==orgFilter&&id!==me.id)delete d.people[id]});["assess","readings","tasks","lessons","plans"].forEach(k=>{if(d[k])d[k]=d[k].filter(x=>ks.has(x.kid_id))})}
+      Object.keys(d.people).forEach(id=>{if(d.people[id].org_id!==orgFilter&&id!==me.id)delete d.people[id]});["assess","readings","tasks","lessons","plans","sess"].forEach(k=>{if(d[k])d[k]=d[k].filter(x=>ks.has(x.kid_id))})}
     const desc=k=>(a,b)=>String(b[k]).localeCompare(String(a[k]));if(d.assess)d.assess.sort(desc("given_at"));if(d.readings)d.readings.sort(desc("created_at"));
     const group=(list,key="kid_id")=>{const m={};(list||[]).forEach(x=>(m[x[key]]=m[x[key]]||[]).push(x));return m};
-    d.assessBy=group(d.assess);d.readBy=group(d.readings);d.taskBy=group(d.tasks);d.lessonBy=group(d.lessons);d.planBy=group((d.plans||[]).filter(p=>!p.done_at).sort((a,b)=>a.due_on.localeCompare(b.due_on)||(a.start_min||0)-(b.start_min||0)));
+    d.assessBy=group(d.assess);d.readBy=group(d.readings);d.taskBy=group(d.tasks);d.lessonBy=group(d.lessons);d.openBy=group((d.sess||[]).filter(x=>x.status==="open"));d.planBy=group((d.plans||[]).filter(p=>!p.done_at).sort((a,b)=>a.due_on.localeCompare(b.due_on)||(a.start_min||0)-(b.start_min||0)));
     const byKid={};d.plays.forEach(p=>(byKid[p.kid_id]=byKid[p.kid_id]||[]).push(p));
     d.stats=d.kids.map(k=>kidStats(k,byKid[k.id]||[]));d.byId={};d.stats.forEach(s=>d.byId[s.k.id]=s);
     return d}
@@ -355,11 +356,21 @@ window.PORTAL=(()=>{
   const lessonText=l=>l?`${DAYN[l.weekday]}s at ${tm(l.start_min)} (${l.minutes} min) with ${esc(pname(cache.people[l.tutor_id]))}`:"";
   const storyName=id=>window.READER&&READER.story(id)?READER.story(id).title:id;
   // initial = the DCU assessment with two windows (live.js); quarterly = the standard screener (assess.js)
-  function startAssess(k,kind){if(!window.ASSESS)return;const last=assessOf(k.id).find(a=>a.version===ASSESS.current)||null,onSaved=()=>{closeAll();render(true)};
+  function startAssess(k0,kind){if(!window.ASSESS)return;const k=Object.assign({},k0,{mor_level:morOf(k0)});const last=assessOf(k.id).find(a=>a.version===ASSESS.current)||null,onSaved=()=>{closeAll();render(true)};
     const std=()=>ASSESS.start({kid:k,kind,sb:sb(),last,toast,onSaved});
     if(kind==="initial"&&window.LIVEASSESS)LIVEASSESS.start({kid:k,sb:sb(),toast,onSaved,me:me&&me.display_name||"",fallback:std});else std()}
   function viewLive(id){const a=(cache.assess||[]).find(x=>x.id===id),s=a&&cache.byId[a.kid_id];if(s&&window.LIVEASSESS)LIVEASSESS.review({kid:s.k,assessmentId:id,sb:sb(),toast})}
+  // MOR Level: kids.mor_level (supabase/mor_level.sql); before that is set up, the level saved with the last assessment
+  const morOf=k=>k.mor_level!==undefined?k.mor_level:((assessOf(k.id).find(a=>a.scores&&a.scores.mor)||{scores:{}}).scores.mor||null);
+  const morSel=k=>`<select class="morsel" data-mor="${esc(k.id)}" aria-label="MOR Level for ${esc(k.name)}"><option value="">Not set</option>${ASSESS.morOpts(morOf(k))}</select>`;
+  async function setMor(el){const s=cache.byId[el.dataset.mor],v=+el.value||null;el.disabled=true;const {error}=await sb().rpc("set_mor_level",{kid:s.k.id,lvl:v});el.disabled=false;
+    if(!error)s.k.mor_level=v;else toast(/set_mor_level|schema cache/.test(error.message)?"MOR Level needs one more database update: run supabase/mor_level.sql.":error.message);
+    document.querySelectorAll(`[data-mor="${CSS.escape(s.k.id)}"]`).forEach(x=>x.value=morOf(s.k)||"");if(!error)toast(`${s.k.name}: ${v?"MOR Level "+v:"MOR Level cleared"}.`)}
+  // a live initial assessment that was started and not finished (newer than the last finished one)
+  const inProgress=id=>{const o=((cache.openBy&&cache.openBy[id])||[])[0],a=assessOf(id)[0];return o&&(!a||o.started_at>a.given_at)?o:null};
+  const progTag=id=>{const o=inProgress(id);return o?`<span class="pstatus prog">In progress</span> <small class="tag">Initial · started ${esc(new Date(o.started_at).toLocaleDateString())}</small>`:""};
   function assessState(s){const as=assessOf(s.k.id),ini=initialOf(s.k.id);
+    if(!as.length&&inProgress(s.k.id))return ["none","Initial assessment started","warn"];
     if(!as.length)return ini&&ini.status==="returned"?["redo","Initial returned: give it again","bad"]:["none","Needs initial assessment","warn"];
     if(ini&&ini.status==="submitted")return ["wait","Waiting for approval","warn"];
     if(window.ASSESS&&ASSESS.dueQuarterly(as))return ["due","Quarterly assessment due","bad"];
@@ -387,6 +398,7 @@ window.PORTAL=(()=>{
       READER.open({storyId:b.dataset.read,kid:s.k,task:t||null,onSaved:()=>{cache=null}});
       const obs=new MutationObserver(()=>{if(!document.querySelector(".rdx")){obs.disconnect();if(!cache)render(true)}});obs.observe(document.body,{childList:true})})});
     root.querySelectorAll("[data-assess]").forEach(b=>{if(b._w)return;b._w=1;b.addEventListener("click",e=>{e.stopPropagation();const s=cache.byId[b.dataset.assess];startAssess(s.k,b.dataset.kind)})});
+    root.querySelectorAll("[data-mor]").forEach(b=>{if(b._w)return;b._w=1;["click","keydown"].forEach(x=>b.addEventListener(x,e=>e.stopPropagation()));b.addEventListener("change",()=>setMor(b))});
     root.querySelectorAll("[data-lview]").forEach(b=>{if(b._w)return;b._w=1;b.addEventListener("click",e=>{e.stopPropagation();viewLive(b.dataset.lview)})});
     root.querySelectorAll("[data-areview]").forEach(b=>{if(b._w)return;b._w=1;b.addEventListener("click",e=>{e.stopPropagation();reviewAssess((cache.assess||[]).find(a=>a.id===b.dataset.areview))})});
     root.querySelectorAll("[data-match]").forEach(b=>{if(b._w)return;b._w=1;b.addEventListener("click",e=>{e.stopPropagation();matchTutors(cache.byId[b.dataset.match])})});
@@ -403,7 +415,7 @@ window.PORTAL=(()=>{
   const planText=p=>`${p.kind==="initial"?"Initial":"Quarterly"} assessment ${esc(shortDate(p.due_on))}${p.start_min!=null?" at "+tm(p.start_min):""}${p.tutor_id&&cache.people[p.tutor_id]?" with "+esc(pname(cache.people[p.tutor_id])):""}`;
   function planLine(k,canEdit){if(!plansOn())return "";const p=planOf(k.id),due=nextDue(k.id),late=due&&due<=new Date();
     return `<p class="tag pplan">📝 ${p?`Next: <b>${planText(p)}</b>`:due?`Next quarterly assessment ${late?"was due":"is due"} by <b>${esc(due.toLocaleDateString(undefined,{month:"short",day:"numeric",year:"numeric"}))}</b>. Not scheduled yet.`:`Initial assessment not scheduled yet.`}${canEdit?` <button class="linkbtn" data-aplan="${esc(k.id)}">${p?"Change":"Schedule it"}</button>`:""}</p>`}
-  function planModal(kidId){const s=cache.byId[kidId];if(!s)return;const k=s.k,p=planOf(kidId),st=assessState(s),due=nextDue(kidId);
+  function planModal(kidId,planId){const s=cache.byId[kidId];if(!s)return;const k=s.k,p=(planId&&(cache.plans||[]).find(x=>x.id===planId))||planOf(kidId),st=assessState(s),due=nextDue(kidId);
     const tutors=Object.values(cache.people).filter(x=>x.role==="tutor"&&(!k.org_id||!x.org_id||x.org_id===k.org_id)).sort((a,b)=>pname(a).localeCompare(pname(b)));
     const def=p?p.due_on:isoDay(due&&due>new Date()?due:nextOn(((new Date().getDay())%5)+1)),who=p?p.tutor_id:(k.tutor_id||(view==="tutor"?me.id:""));
     const box=modal(`<h2>${p?"Change":"Schedule"} ${esc(k.name)}'s assessment</h2><p class="tag">${due?`The next quarterly assessment is due by ${esc(due.toLocaleDateString())}.`:"No assessment yet, so this is the initial assessment."}</p>
@@ -416,13 +428,13 @@ window.PORTAL=(()=>{
     box.querySelector("#apGo").addEventListener("click",async e=>{const date=box.querySelector("#apDate").value,tv=box.querySelector("#apTime").value,m=/^(\d\d):(\d\d)/.exec(tv);if(!date){box.querySelector("#apMsg").textContent="Choose a date.";return}
       const row={kid_id:kidId,kind:box.querySelector("#apKind").value,due_on:date,start_min:m?+m[1]*60+ +m[2]:null,tutor_id:box.querySelector("#apTutor").value||null,note:box.querySelector("#apNote").value.trim()||null};
       e.target.disabled=true;const {error}=p?await sb().from("assess_plans").update(row).eq("id",p.id):await sb().from("assess_plans").insert(row);
-      if(error){e.target.disabled=false;box.querySelector("#apMsg").textContent=error.message;return}closeAll();toast(`Scheduled: ${k.name}, ${shortDate(date)}.`);render(true)});
+      if(error){e.target.disabled=false;box.querySelector("#apMsg").textContent=error.message;return}closeAll();toast(`Scheduled: ${k.name}, ${shortDate(date)}. It's on the calendar.`);cal.day=fromIso(date);if(view==="admin"&&cal.tutor!=="all"&&cal.tutor!==(row.tutor_id||k.tutor_id))cal.tutor="all";if(!["all",row.kind].includes(cal.show))cal.show="all";render(true)});
     const del=box.querySelector("#apDel");if(del)del.addEventListener("click",async()=>{const {error}=await sb().from("assess_plans").delete().eq("id",p.id);if(error){toast(error.message);return}closeAll();toast("Removed.");render(true)})}
 
   // ---------- parent: assessments, lessons and home reading on each child's card ----------
   function parentExtras(s){if(!cache.v2||!window.ASSESS)return "";const k=s.k,as=assessOf(k.id),rd=cache.readBy[k.id]||[],tasks=(cache.taskBy[k.id]||[]).filter(t=>!t.done_reading),ls=lessonsOf(k.id);
     const av=window.READER?READER.available(k.prog,tasks):[],unsigned=rd.filter(r=>!r.parent_signed_at);
-    return `${ls.length?`<p class="plesson">📅 Weekly lesson${ls.length>1?"s":""}: <b>${lessonsText(ls)}</b></p>`:""}
+    return `${morOf(k)?`<p class="tag">MOR Level: <b>${esc(ASSESS.morName(+morOf(k)))}</b></p>`:""}${ls.length?`<p class="plesson">📅 Weekly lesson${ls.length>1?"s":""}: <b>${lessonsText(ls)}</b></p>`:""}
       <h3>Reading assessments</h3>${planOf(k.id)?planLine(k,false):""}${as.length?ASSESS.summaryHTML(as[0],{family:true})+(as.length>1?`<details class="pmore"><summary>Earlier assessments (${as.length-1})</summary>${as.slice(1).map(a=>ASSESS.summaryHTML(a,{family:true})).join("")}</details>`:""):`<p class="tag">No assessment yet. ${k.tutor_id?"Your tutor":"The reading center"} does a short reading assessment to plan lessons, then one every quarter to show progress.</p>`}
       <h3>Home reading</h3>
       ${unsigned.length?`<p class="pnote warn"><b>${unsigned.length} reading${unsigned.length===1?" needs":"s need"} your sign-off.</b> Listen to the recording, then sign below.</p>`:""}
@@ -432,10 +444,10 @@ window.PORTAL=(()=>{
 
   // ---------- detail extras for tutors and admins ----------
   function detailExtras(s){if(!cache.v2||!window.ASSESS)return "";const k=s.k,as=cache.assessBy[k.id]||[],ok=assessOf(k.id),rd=cache.readBy[k.id]||[],tasks=(cache.taskBy[k.id]||[]).filter(t=>!t.done_reading),ls=lessonsOf(k.id),st=assessState(s),sub=as.find(a=>a.status==="submitted"&&a.kind==="initial");
-    return `<h3>Weekly lessons</h3><p class="tag">${ls.length?lessonsText(ls):"Not scheduled yet."}${view==="admin"&&(ls.length||initialOf(k.id)&&initialOf(k.id).status==="approved")?` <button class="linkbtn" data-match="${esc(k.id)}">${ls.length?"Book another time":"Find a tutor and time"}</button>`:""}</p>
+    return `<div class="morline"><b>MOR Level</b> ${morSel(k)}</div><h3>Weekly lessons</h3><p class="tag">${ls.length?lessonsText(ls):"Not scheduled yet."}${view==="admin"&&(ls.length||initialOf(k.id)&&initialOf(k.id).status==="approved")?` <button class="linkbtn" data-match="${esc(k.id)}">${ls.length?"Book another time":"Find a tutor and time"}</button>`:""}</p>
       <h3>Reading assessments <span class="pstatus ${st[2]}">${esc(st[1])}</span></h3>
-      <div class="pbtnsrow">${!ok.length?`<button class="btn" data-assess="${esc(k.id)}" data-kind="initial">Start initial assessment</button>`:`<button class="btn ${st[0]==="due"?"":"ghost"}" data-assess="${esc(k.id)}" data-kind="quarterly">Start quarterly assessment</button>`}
-        ${view==="admin"&&sub?`<button class="btn ghost" data-areview="${esc(sub.id)}">Review and approve</button>`:""}</div>${planLine(k,true)}
+      <div class="pbtnsrow">${!ok.length?`<button class="btn" data-assess="${esc(k.id)}" data-kind="initial">${inProgress(k.id)?"Continue":"Start"} initial assessment</button>`:`<button class="btn ${st[0]==="due"?"":"ghost"}" data-assess="${esc(k.id)}" data-kind="quarterly">Start quarterly assessment</button>`}
+        ${view==="admin"&&sub?`<button class="btn ghost" data-areview="${esc(sub.id)}">Review and approve</button>`:""}</div>${inProgress(k.id)?`<p>${progTag(k.id)}</p>`:""}${planLine(k,true)}
       ${as.length?ASSESS.summaryHTML(as[0],{full:true})+(as.length>1?`<details class="pmore"><summary>Earlier assessments (${as.length-1})</summary>${as.slice(1).map(a=>ASSESS.summaryHTML(a,{full:true})).join("")}</details>`:""):""}
       <h3>Home readings</h3><div class="pbtnsrow"><button class="btn ghost" data-assign="${esc(k.id)}">Assign a home reader</button></div>
       ${tasks.length?`<p class="tag">Assigned: ${tasks.map(t=>`${esc(storyName(t.story_id))} <button class="linkbtn" data-untask="${esc(t.id)}">cancel</button>`).join(" · ")}</p>`:""}
@@ -443,11 +455,11 @@ window.PORTAL=(()=>{
 
   // ---------- assessments tab ----------
   function assessTab(){const rows=cache.stats.map(s=>({s,st:assessState(s),last:assessOf(s.k.id)[0]}));
-    const row=r=>`<tr data-kid="${esc(r.s.k.id)}" data-mkid="${esc(r.s.k.id)}" tabindex="0"><td><span class="pwho">${(HEROES[r.s.k.avatar]||HEROES.kyle).svg}<b>${esc(r.s.k.name)}</b></span></td><td data-l="Grade">${esc(ASSESS.gradeName(r.s.k.grade||(r.last&&r.last.grade)))}</td>
-      <td data-l="Last">${r.last?`${esc(r.last.kind==="initial"?"Initial":"Quarterly")} · ${esc(new Date(r.last.given_at).toLocaleDateString())}`:"–"}</td><td data-l="Overall">${r.last&&r.last.scores&&r.last.scores.composite!=null?`<button class="linkbtn" data-metric="composite">${r.last.scores.composite}%</button>`:"–"}</td>
+    const row=r=>`<tr data-kid="${esc(r.s.k.id)}" data-mkid="${esc(r.s.k.id)}" tabindex="0"><td><span class="pwho">${(HEROES[r.s.k.avatar]||HEROES.kyle).svg}<b>${esc(r.s.k.name)}</b></span></td><td data-l="MOR Level">${morSel(r.s.k)}</td>
+      <td data-l="Last">${r.last?`${esc(r.last.kind==="initial"?"Initial":"Quarterly")} · ${esc(new Date(r.last.given_at).toLocaleDateString())}`:inProgress(r.s.k.id)?"":"–"}${progTag(r.s.k.id)}</td><td data-l="Overall">${r.last&&r.last.scores&&r.last.scores.composite!=null?`<button class="linkbtn" data-metric="composite">${r.last.scores.composite}%</button>${r.last.scores.incomplete?` <small class="tag">partial</small>`:""}`:"–"}</td>
       <td data-l="Need">${r.last?needTag(r.last.need):""}</td><td><span class="pstatus ${r.st[2]}">${esc(r.st[1])}</span></td>${plansOn()?`<td data-l="Scheduled">${planOf(r.s.k.id)?`<button class="linkbtn" data-aplan="${esc(r.s.k.id)}">${esc(shortDate(planOf(r.s.k.id).due_on))}</button>`:`<button class="linkbtn" data-aplan="${esc(r.s.k.id)}">Schedule</button>`}</td>`:""}
-      <td>${r.st[0]==="none"||r.st[0]==="redo"?`<button class="btn" data-assess="${esc(r.s.k.id)}" data-kind="initial">Start initial</button>`:r.st[0]==="wait"?(view==="admin"?`<button class="btn" data-areview="${esc(initialOf(r.s.k.id).id)}">Review</button>`:""):`<button class="btn ${r.st[0]==="due"?"":"ghost"}" data-assess="${esc(r.s.k.id)}" data-kind="quarterly">Quarterly</button>`}</td></tr>`;
-    const table=rs=>rs.length?`<div class="ptable scroll"><table class="stack"><thead><tr><th>Student</th><th>Grade</th><th>Last assessment</th><th>Overall</th><th>Need</th><th>Status</th>${plansOn()?"<th>Scheduled</th>":""}<th></th></tr></thead><tbody>${rs.map(row).join("")}</tbody></table></div>`:`<p class="tag">None.</p>`;
+      <td>${r.st[0]==="none"||r.st[0]==="redo"?`<button class="btn" data-assess="${esc(r.s.k.id)}" data-kind="initial">${inProgress(r.s.k.id)?"Continue":"Start initial"}</button>`:r.st[0]==="wait"?(view==="admin"?`<button class="btn" data-areview="${esc(initialOf(r.s.k.id).id)}">Review</button>`:""):`<button class="btn ${r.st[0]==="due"?"":"ghost"}" data-assess="${esc(r.s.k.id)}" data-kind="quarterly">Quarterly</button>`}</td></tr>`;
+    const table=rs=>rs.length?`<div class="ptable scroll"><table class="stack"><thead><tr><th>Student</th><th>MOR Level</th><th>Last assessment</th><th>Overall</th><th>Need</th><th>Status</th>${plansOn()?"<th>Scheduled</th>":""}<th></th></tr></thead><tbody>${rs.map(row).join("")}</tbody></table></div>`:`<p class="tag">None.</p>`;
     const g=k=>rows.filter(r=>k.includes(r.st[0])),q=Math.floor(new Date().getMonth()/3)+1;
     const sect=(t,k)=>`<section class="ppanel"><h2>${t} <small>${g(k).length}</small></h2>${table(g(k))}</section>`;
     return `<section class="ppanel"><h2>Reading assessments</h2><p class="tag">An initial assessment when a student starts${view==="admin"?" (an admin approves it before scheduling)":", which an admin approves"}, then one each quarter so families can see the progress. It is Q${q} now. Initial: ${esc(ASSESS.DEFS["dcu-1"].name)}. Quarterly: ${esc(ASSESS.DEFS[ASSESS.current].name)}. Tap a student for their full history.</p></section>
@@ -488,55 +500,100 @@ window.PORTAL=(()=>{
   const fromIso=s=>new Date(s+"T12:00");
   const longDate=d=>d.toLocaleDateString(undefined,{weekday:"long",month:"long",day:"numeric"});
   const blockText=b=>`${b.date?fromIso(b.date).toLocaleDateString(undefined,{weekday:"short",month:"short",day:"numeric"}):"Every "+DAYN[b.d]}${b.s==null?" · all day":` · ${tm(b.s)} to ${tm(b.e)}`}`;
-  let cal={tutor:null,view:"week",day:null},calTutors=[];
+  // cal.tutor is a tutor's id, or "all" (admins) for a list of everyone
+  let cal={tutor:null,view:"week",day:null,show:"all"},calTutors=[];
+  const SHOW=[["all","Everything"],["initial","Initial assessments"],["quarterly","Quarterly assessments"],["training","Staff trainings"],["sessions","Tutor sessions"]];
+  const isTraining=b=>b.type==="training"||!b.type&&/training/i.test(b.note||"");
+  const blockName=b=>isTraining(b)?(b.note||"Staff training"):(b.note||"Blocked");
+  const shows=k=>cal.show==="all"||cal.show===k,showBlock=b=>isTraining(b)?shows("training"):cal.show==="all";
+  const planTid=p=>p.tutor_id||(cache.byId[p.kid_id]||{k:{}}).k.tutor_id||null;   // no tutor chosen: it sits on the student's own tutor's calendar
+  const kindName=p=>p.kind==="initial"?"Initial":"Quarterly";
   // everything on one tutor's calendar for one date
   function dayInfo(tid,date){const d=date.getDay(),iso=isoDay(date),ti=tinfo(tid);
     const hours=(ti.availability||[]).filter(a=>a.d===d),blocks=(ti.blocks||[]).filter(b=>b.d===d||b.date===iso),allDay=blocks.some(b=>b.s==null);
     const lessons=tlessons(tid).filter(l=>l.weekday===d&&(!l.starts_on||l.starts_on<=iso)).sort((a,b)=>a.start_min-b.start_min)
       .map(l=>({l,off:allDay||blocks.some(b=>b.s!=null&&ovl(l.start_min,l.start_min+l.minutes,b.s,b.e))}));
-    const plans=(cache.plans||[]).filter(p=>!p.done_at&&p.tutor_id===tid&&p.due_on===iso).sort((a,b)=>(a.start_min??-1)-(b.start_min??-1));
+    const plans=(cache.plans||[]).filter(p=>!p.done_at&&planTid(p)===tid&&p.due_on===iso).sort((a,b)=>(a.start_min??-1)-(b.start_min??-1));
     return {d,iso,hours,blocks,lessons,plans}}
-  function calBounds(tid){const ti=tinfo(tid);let a=8*60,b=17*60;(ti.availability||[]).forEach(x=>{a=Math.min(a,x.s);b=Math.max(b,x.e)});tlessons(tid).forEach(l=>{a=Math.min(a,l.start_min);b=Math.max(b,l.start_min+l.minutes)});return [Math.floor(a/60)*60,Math.ceil(b/60)*60]}
+  // what the filter lets through on one day (the unfiltered day is still used for clashes and totals)
+  function shownDay(tid,date){const x=dayInfo(tid,date);return Object.assign({},x,{lessons:shows("sessions")?x.lessons:[],plans:x.plans.filter(p=>shows(p.kind)),blocks:x.blocks.filter(showBlock)})}
+  function calBounds(tid){const ti=tinfo(tid);let a=8*60,b=17*60;(cache.plans||[]).forEach(p=>{if(!p.done_at&&planTid(p)===tid&&p.start_min!=null){a=Math.min(a,p.start_min);b=Math.max(b,Math.min(1440,p.start_min+45))}});(ti.blocks||[]).forEach(x=>{if(x.s!=null&&isTraining(x)){a=Math.min(a,x.s);b=Math.max(b,x.e)}});(ti.availability||[]).forEach(x=>{a=Math.min(a,x.s);b=Math.max(b,x.e)});tlessons(tid).forEach(l=>{a=Math.min(a,l.start_min);b=Math.max(b,l.start_min+l.minutes)});return [Math.floor(a/60)*60,Math.ceil(b/60)*60]}
   const canEditT=tid=>tid===me.id||view==="admin";
   const PX=1.15;
   function calBody(tid){const [H0,H1]=calBounds(tid),ht=(H1-H0)*PX,y=m=>((m-H0)*PX).toFixed(1),today=isoDay(new Date());
     let days=cal.view==="week"?[...Array(7)].map((_,i)=>addDays(mondayOf(cal.day),i)):[cal.day];
-    if(cal.view==="week")days=days.filter(dt=>{const x=dayInfo(tid,dt);return dt.getDay()%6!==0||x.hours.length||x.lessons.length});
+    if(cal.view==="week")days=days.filter(dt=>{const x=dayInfo(tid,dt);return dt.getDay()%6!==0||x.hours.length||x.lessons.length||x.plans.length||x.blocks.some(b=>b.date)});
     const hrs=[];for(let m=H0;m<=H1;m+=60)hrs.push(m);
     const now=new Date(),nm=now.getHours()*60+now.getMinutes();
     return `<div class="tcal ${cal.view}"><div class="tcaltimes" style="height:${ht}px">${hrs.map(m=>`<span style="top:${y(m)}px">${tm(m)}</span>`).join("")}</div>
-      ${days.map(dt=>{const x=dayInfo(tid,dt);return `<div class="tcalday ${x.iso===today?"today":""}"><header><b>${esc(dt.toLocaleDateString(undefined,{weekday:"short"}))}</b><span>${esc(dt.toLocaleDateString(undefined,{month:"short",day:"numeric"}))}</span></header>
+      ${days.map(dt=>{const x=shownDay(tid,dt);return `<div class="tcalday ${x.iso===today?"today":""}"><header><b>${esc(dt.toLocaleDateString(undefined,{weekday:"short"}))}</b><span>${esc(dt.toLocaleDateString(undefined,{month:"short",day:"numeric"}))}</span></header>
         <div class="tcalcol" data-date="${x.iso}" data-h0="${H0}" style="height:${ht}px;background-size:100% ${60*PX}px" title="Tap an open time">
           ${x.hours.map(a=>`<i class="tcfree" style="top:${y(a.s)}px;height:${((a.e-a.s)*PX).toFixed(1)}px"></i>`).join("")}
-          ${x.blocks.map(b=>`<button class="tcblock" data-block="${esc(b.id)}" style="top:${b.s==null?0:y(b.s)}px;height:${b.s==null?ht.toFixed(1):((b.e-b.s)*PX).toFixed(1)}px"><span>${esc(b.note||"Blocked")}${b.d!=null?" ↻":""}</span></button>`).join("")}
+          ${x.blocks.map(b=>`<button class="tcblock ${isTraining(b)?"train":""}" data-block="${esc(b.id)}" style="top:${b.s==null?0:y(b.s)}px;height:${b.s==null?ht.toFixed(1):((b.e-b.s)*PX).toFixed(1)}px"><span>${isTraining(b)?"🎓 ":""}${esc(blockName(b))}${b.d!=null?" ↻":""}</span></button>`).join("")}
           ${x.lessons.map(({l,off})=>`<button class="tclesson ${off?"off":""} ${cache.byId[l.kid_id]&&assessOf(l.kid_id)[0]?"n-"+esc(assessOf(l.kid_id)[0].need||""):""}" data-lesson="${esc(l.id)}" data-date="${x.iso}" style="top:${y(l.start_min)}px;height:${(l.minutes*PX-2).toFixed(1)}px" title="${esc(kidName(l.kid_id))}, ${tm(l.start_min)}${off?" (off: blocked)":""}"><b>${tm(l.start_min)}</b> <span>${esc(kidName(l.kid_id))}</span></button>`).join("")}
-          ${x.plans.map((p,i)=>`<button class="tcplan" data-aplan="${esc(p.kid_id)}" style="top:${p.start_min!=null?y(p.start_min):(i*20)}px;height:${p.start_min!=null?(45*PX-2).toFixed(1):18}px" title="Assessment: ${esc(kidName(p.kid_id))}">📝 ${p.start_min!=null?`<b>${tm(p.start_min)}</b> `:""}${esc(kidName(p.kid_id))}</button>`).join("")}
+          ${x.plans.map((p,i)=>`<button class="tcplan ${p.kind==="initial"?"ini":""} ${p.start_min!=null&&x.lessons.some(({l})=>ovl(p.start_min,p.start_min+45,l.start_min,l.start_min+l.minutes))?"half":""}" data-aplan="${esc(p.kid_id)}" data-pid="${esc(p.id)}" style="top:${p.start_min!=null?y(p.start_min):(i*20)}px;height:${p.start_min!=null?(45*PX-2).toFixed(1):18}px" title="${kindName(p)} assessment: ${esc(kidName(p.kid_id))}">📝 ${p.start_min!=null?`<b>${tm(p.start_min)}</b> `:""}${esc(kidName(p.kid_id))}</button>`).join("")}
           ${x.iso===today&&nm>=H0&&nm<=H1?`<i class="tcnow" style="top:${y(nm)}px"></i>`:""}
         </div></div>`}).join("")}</div>`}
-  function agenda(tid){const x=dayInfo(tid,cal.day);
+  function agenda(tid){const x=shownDay(tid,cal.day),full=dayInfo(tid,cal.day);
     const items=x.lessons.map(({l,off})=>({s:l.start_min,html:`<li class="${off?"off":""}" data-lesson="${esc(l.id)}" data-date="${x.iso}"><b>${tm(l.start_min)}–${tm(l.start_min+l.minutes)}</b><span>${esc(kidName(l.kid_id))}${off?" · off (blocked)":""}</span>${cache.byId[l.kid_id]&&assessOf(l.kid_id)[0]?needTag(assessOf(l.kid_id)[0].need):""}</li>`}))
-      .concat(x.plans.map(p=>({s:p.start_min??-1,html:`<li class="pln" data-aplan="${esc(p.kid_id)}"><b>${p.start_min!=null?tm(p.start_min):"Any time"}</b><span>📝 ${p.kind==="initial"?"Initial":"Quarterly"} assessment: ${esc(kidName(p.kid_id))}</span></li>`})))
-      .concat(x.blocks.map(b=>({s:b.s==null?-1:b.s,html:`<li class="blk" data-block="${esc(b.id)}"><b>${b.s==null?"All day":`${tm(b.s)}–${tm(b.e)}`}</b><span>Blocked${b.note?": "+esc(b.note):""}${b.d!=null?" (every week)":""}</span></li>`}))).sort((a,b)=>a.s-b.s);
-    const free=x.hours.reduce((a,h)=>a+(h.e-h.s),0)-x.lessons.reduce((a,o)=>a+o.l.minutes,0);
-    return `<aside class="tcagenda"><h3>${esc(longDate(cal.day))}</h3><p class="tag">${x.hours.length?`Working ${x.hours.map(h=>`${tm(h.s)}–${tm(h.e)}`).join(", ")} · ${x.lessons.length} lesson${x.lessons.length===1?"":"s"}`:"Not a working day"}</p>
-      ${items.length?`<ul>${items.map(i=>i.html).join("")}</ul>`:`<p class="tag">Nothing booked.</p>`}${x.hours.length?`<p class="tag small">About ${Math.max(0,Math.round(free/6)/10)} hours open.</p>`:""}</aside>`}
-  function calInner(){const tid=cal.tutor,t=cache.people[tid],ti=tinfo(tid),ls=tlessons(tid);
+      .concat(x.plans.map(p=>({s:p.start_min??-1,html:`<li class="pln ${p.kind==="initial"?"ini":""}" data-aplan="${esc(p.kid_id)}" data-pid="${esc(p.id)}"><b>${p.start_min!=null?tm(p.start_min):"Any time"}</b><span>📝 ${p.kind==="initial"?"Initial":"Quarterly"} assessment: ${esc(kidName(p.kid_id))}</span></li>`})))
+      .concat(x.blocks.map(b=>({s:b.s==null?-1:b.s,html:`<li class="blk ${isTraining(b)?"train":""}" data-block="${esc(b.id)}"><b>${b.s==null?"All day":`${tm(b.s)}–${tm(b.e)}`}</b><span>${isTraining(b)?"🎓 "+esc(blockName(b)):`Blocked${b.note?": "+esc(b.note):""}`}${b.d!=null?" (every week)":""}</span></li>`}))).sort((a,b)=>a.s-b.s);
+    const free=x.hours.reduce((a,h)=>a+(h.e-h.s),0)-full.lessons.reduce((a,o)=>a+o.l.minutes,0);
+    return `<aside class="tcagenda"><h3>${esc(longDate(cal.day))}</h3><p class="tag">${x.hours.length?`Working ${x.hours.map(h=>`${tm(h.s)}–${tm(h.e)}`).join(", ")} · ${full.lessons.length} lesson${full.lessons.length===1?"":"s"}`:"Not a working day"}</p>
+      ${items.length?`<ul>${items.map(i=>i.html).join("")}</ul>`:`<p class="tag">${cal.show==="all"?"Nothing booked.":"Nothing of this kind on this day."}</p>`}${x.hours.length?`<p class="tag small">About ${Math.max(0,Math.round(free/6)/10)} hours open.</p>`:""}</aside>`}
+  // every tutor's day in one list: assessments (also those with no tutor yet) and trainings first, sessions folded
+  function allDays(){const days=cal.view==="week"?[...Array(7)].map((_,i)=>addDays(mondayOf(cal.day),i)):[cal.day],orgOf=id=>me.is_super&&!orgFilter?((cache.orgs||[]).find(o=>o.id===id)||{}).name:"",today=isoDay(new Date());
+    const html=days.map(dt=>{const iso=isoDay(dt),infos=calTutors.map(id=>[id,shownDay(id,dt)]),who=id=>esc([pname(cache.people[id]),orgOf(cache.people[id].org_id)].filter(Boolean).join(" · "));
+      const plans=(cache.plans||[]).filter(p=>!p.done_at&&p.due_on===iso&&shows(p.kind)&&cache.byId[p.kid_id]).map(p=>({s:p.start_min??-1,html:`<li class="pln ${p.kind==="initial"?"ini":""}"><button data-aplan="${esc(p.kid_id)}" data-pid="${esc(p.id)}"><b>${p.start_min!=null?tm(p.start_min):"Any time"}</b><span>📝 ${kindName(p)} assessment: <strong>${esc(kidName(p.kid_id))}</strong></span><small>${p.tutor_id&&cache.people[p.tutor_id]?who(p.tutor_id):"No tutor chosen yet"}</small></button></li>`}));
+      const tr={},off=[];infos.forEach(([id,x])=>x.blocks.forEach(b=>{if(isTraining(b)){const k=[blockName(b).toLowerCase(),b.s,b.e,b.d!=null].join("|");(tr[k]=tr[k]||[]).push([id,b])}else off.push([id,b])}));
+      const span=b=>b.s==null?"All day":`${tm(b.s)}–${tm(b.e)}`;
+      const trains=Object.values(tr).map(g=>{const [id,b]=g[0];return {s:b.s??-1,html:`<li class="blk train"><button data-train="${esc(g.map(x=>x[0]+":"+x[1].id).join(","))}"><b>${span(b)}</b><span>🎓 <strong>${esc(blockName(b))}</strong>${b.d!=null?" (every week)":""}</span><small>${g.length===1?who(id):g.length+" tutors"}</small></button></li>`}});
+      const les=infos.flatMap(([id,x])=>x.lessons.map(o=>({id,...o}))).sort((a,b)=>a.l.start_min-b.l.start_min||pname(cache.people[a.id]).localeCompare(pname(cache.people[b.id])));
+      const items=plans.concat(trains).sort((a,b)=>a.s-b.s);if(!items.length&&!les.length&&!off.length)return dt.getDay()%6===0||cal.show!=="all"&&cal.view==="week"?"":`<section class="tcd"><h3>${esc(longDate(dt))}</h3><p class="tag">${cal.show==="all"?"Nothing booked.":"Nothing of this kind on this day."}</p></section>`;
+      return `<section class="tcd ${iso===today?"today":""}"><h3>${esc(longDate(dt))}${iso===today?" <small>Today</small>":""}</h3>${items.length?`<ul>${items.map(i=>i.html).join("")}</ul>`:""}
+        ${les.length?`<details class="pmore" ${cal.show==="sessions"&&cal.view==="day"?"open":""}><summary>${les.length} tutor session${les.length===1?"":"s"}</summary><ul>${les.map(({id,l,off})=>`<li class="${off?"off":""}"><button data-lesson="${esc(l.id)}" data-date="${iso}"><b>${tm(l.start_min)}</b><span>${esc(kidName(l.kid_id))}${off?" (off: blocked)":""}</span><small>${who(id)}</small></button></li>`).join("")}</ul></details>`:""}
+        ${off.length?`<details class="pmore"><summary>${off.length} blocked time${off.length===1?"":"s"}</summary><ul>${off.map(([id,b])=>`<li class="blk"><button data-train="${esc(id+":"+b.id)}"><b>${span(b)}</b><span>${esc(blockName(b))}</span><small>${who(id)}</small></button></li>`).join("")}</ul></details>`:""}</section>`}).join("");
+    return `<div class="tcalllist">${html||`<p class="tag">No ${esc(SHOW.find(x=>x[0]===cal.show)[1].toLowerCase())} ${cal.view==="week"?"this week":"on this day"}. ${nextShown()}</p>`}</div>`}
+  // where the next matching thing is, when this week has none
+  function nextShown(){if(!["initial","quarterly"].includes(cal.show))return "";const end=isoDay(cal.view==="week"?addDays(mondayOf(cal.day),6):cal.day),p=(cache.plans||[]).filter(p=>!p.done_at&&p.kind===cal.show&&p.due_on>end).sort((a,b)=>a.due_on.localeCompare(b.due_on))[0];
+    return p?`<button class="linkbtn" data-cgo="${p.due_on}">Go to the next one, ${esc(shortDate(p.due_on))}</button>`:"Schedule one from the Assessments tab."}
+  // one training for several tutors at once
+  function trainingModal(){const ts=calTutors.map(id=>cache.people[id]),orgs=(cache.orgs||[]).filter(o=>ts.some(t=>t.org_id===o.id)),grp=orgs.length?orgs.map(o=>[o.name,ts.filter(t=>t.org_id===o.id)]):[["Tutors",ts]];
+    const box=modal(`<h2>Add a staff training</h2><section class="tcmenu" id="trForm">${blockFormHTML(cal.day.getDay(),isoDay(cal.day),540,true)}</section>
+      <fieldset class="pfield"><legend>Who is it for?</legend><div class="trwho">${grp.map(([n,l],i)=>`<div><label class="rdcheck"><input type="checkbox" data-trall="${i}"> <b>${esc(n)}</b> <small>all ${l.length}</small></label><div>${l.map(t=>`<label class="rdcheck"><input type="checkbox" data-trt="${esc(t.id)}" data-g="${i}"> ${esc(pname(t))}</label>`).join("")}</div></div>`).join("")}</div></fieldset>
+      <p class="acctMsg" id="trMsg" role="alert"></p><div class="pbtns"><button class="btn" id="trGo">Add training</button><button class="btn ghost" data-cx>Cancel</button></div>`,true);box.classList.add("wide");
+    box.querySelector("[data-cx]").addEventListener("click",closeModal);const read=wireBlockForm(box.querySelector("#trForm")),msg=t=>box.querySelector("#trMsg").textContent=t;
+    box.querySelectorAll("[data-trall]").forEach(a=>a.addEventListener("change",()=>box.querySelectorAll(`[data-g="${a.dataset.trall}"]`).forEach(x=>x.checked=a.checked)));
+    box.querySelectorAll("[data-trt]").forEach(x=>x.addEventListener("change",()=>{const g=[...box.querySelectorAll(`[data-g="${x.dataset.g}"]`)];box.querySelector(`[data-trall="${x.dataset.g}"]`).checked=g.every(y=>y.checked)}));
+    box.querySelector("#trGo").addEventListener("click",async e=>{const b=read(),ids=[...box.querySelectorAll("[data-trt]:checked")].map(x=>x.dataset.trt);if(typeof b==="string"){msg(b);return}if(!ids.length){msg("Choose at least one tutor.");return}
+      e.target.disabled=true;let n=0;for(const id of ids){msg(`Saving ${n+1} of ${ids.length}…`);if((tinfo(id).blocks||[]).some(x=>x.id===b.id)||await saveTI(id,{blocks:(tinfo(id).blocks||[]).concat(b)}))n++;else break}
+      if(n<ids.length){e.target.disabled=false;msg(`Saved for ${n} of ${ids.length} tutors. Press Add training to try the rest again.`);repaintCal();return}
+      closeAll();if(b.date)cal.day=fromIso(b.date);if(!shows("training"))cal.show="all";toast(`Training added for ${n} tutor${n===1?"":"s"}.`);repaintCal()})}
+  function trainMenu(ref){const list=ref.split(",").map(x=>{const i=x.lastIndexOf(":");return [x.slice(0,i),x.slice(i+1)]});if(list.length===1)return blockMenu(list[0][0],list[0][1]);
+    const b=(tinfo(list[0][0]).blocks||[]).find(x=>x.id===list[0][1]);if(!b)return;
+    const box=modal(`<h2>${esc(blockName(b))}</h2><p>${esc(blockText(b))}</p><p class="tag">${list.map(([t])=>esc(pname(cache.people[t]))).join(", ")}</p><p class="acctMsg" id="tmMsg"></p><div class="pbtns"><button class="btn ghost" id="tmDel">Remove for all ${list.length} tutors</button><button class="btn ghost" data-cx>Close</button></div>`,true);box.querySelector("[data-cx]").addEventListener("click",closeModal);
+    const del=box.querySelector("#tmDel");del.addEventListener("click",async()=>{if(!del.classList.contains("armed")){del.classList.add("armed");del.textContent="Tap again to remove it";return}del.disabled=true;let n=0;for(const [t,id] of list){box.querySelector("#tmMsg").textContent=`Removing ${++n} of ${list.length}…`;if(!await saveTI(t,{blocks:(tinfo(t).blocks||[]).filter(x=>x.id!==id)}))break}closeAll();repaintCal()})}
+  const showBar=()=>`<div class="tcshow" role="group" aria-label="Show on the calendar">${SHOW.map(([k,n])=>`<button data-show="${k}" class="${cal.show===k?"on":""}" aria-pressed="${cal.show===k}">${n}</button>`).join("")}</div>`;
+  function calInner(){const tid=cal.tutor,every=tid==="all",t=cache.people[tid],ti=tinfo(tid),ls=every?(cache.lessons||[]).filter(l=>calTutors.includes(l.tutor_id)):tlessons(tid);
     const ws=mondayOf(cal.day),we=addDays(ws,6),label=cal.view==="week"?`${ws.toLocaleDateString(undefined,{month:"short",day:"numeric"})} – ${we.toLocaleDateString(undefined,{month:"short",day:"numeric",year:"numeric"})}`:longDate(cal.day);
     const hrs=(ti.availability||[]).reduce((a,x)=>a+(x.e-x.s),0)/60,booked=ls.reduce((a,l)=>a+l.minutes,0)/60,students=new Set(ls.map(l=>l.kid_id)).size;
     const orgs=cache.orgs||[],grouped=me.is_super&&orgs.length>1&&!orgFilter;
     const opt=id=>`<option value="${esc(id)}" ${id===tid?"selected":""}>${esc(pname(cache.people[id]))}</option>`;
-    const picker=calTutors.length>1?`<select id="tcTutor" aria-label="Tutor">${grouped?orgs.map(o=>{const ids=calTutors.filter(id=>cache.people[id].org_id===o.id);return ids.length?`<optgroup label="${esc(o.name)}">${ids.map(opt).join("")}</optgroup>`:""}).join("")+calTutors.filter(id=>!orgs.some(o=>o.id===cache.people[id].org_id)).map(opt).join(""):calTutors.map(opt).join("")}</select>`:"";
-    return `<div class="psecthead"><div><h2>${view==="tutor"?"My calendar":"Tutor calendars"}</h2><p class="tag">${esc(pname(t))}${view==="admin"&&me.is_super&&t&&orgs.find(o=>o.id===t.org_id)?" · "+esc(orgs.find(o=>o.id===t.org_id).name):""} · ${ls.length} lesson${ls.length===1?"":"s"} a week · ${students} student${students===1?"":"s"} · ${Math.round(booked*10)/10} of ${Math.round(hrs*10)/10} hours booked</p></div>
+    const picker=view==="admin"?`<select id="tcTutor" aria-label="Tutor"><option value="all" ${every?"selected":""}>All tutors</option>${grouped?orgs.map(o=>{const ids=calTutors.filter(id=>cache.people[id].org_id===o.id);return ids.length?`<optgroup label="${esc(o.name)}">${ids.map(opt).join("")}</optgroup>`:""}).join("")+calTutors.filter(id=>!orgs.some(o=>o.id===cache.people[id].org_id)).map(opt).join(""):calTutors.map(opt).join("")}</select>`:"";
+    return `<div class="psecthead"><div><h2>${view==="tutor"?"My calendar":"Calendar"}</h2><p class="tag">${every?`${calTutors.length} tutor${calTutors.length===1?"":"s"}`:esc(pname(t))}${view==="admin"&&me.is_super&&t&&orgs.find(o=>o.id===t.org_id)?" · "+esc(orgs.find(o=>o.id===t.org_id).name):""} · ${ls.length} lesson${ls.length===1?"":"s"} a week · ${students} student${students===1?"":"s"}${every?"":` · ${Math.round(booked*10)/10} of ${Math.round(hrs*10)/10} hours booked`}</p></div>
       <div class="tcalbar">${picker}<div class="pseg">${[["week","Week"],["day","Day"]].map(([k,n])=>`<button data-cv="${k}" class="${cal.view===k?"on":""}">${n}</button>`).join("")}</div>
-        <button class="btn ghost tcnav" data-cnav="-1" aria-label="Back">‹</button><button class="btn ghost" data-cnav="0">Today</button><button class="btn ghost tcnav" data-cnav="1" aria-label="Forward">›</button>${view==="admin"?`<button class="btn ghost" id="tcHours">Edit hours</button>`:""}</div></div>
-      <p class="tclabel"><b>${esc(label)}</b> <span class="tag small">${view==="admin"?"Tap an open time to book a student or block it. Tap a lesson to see or end it.":"Tap a time to block it off. Tap a block to remove it."}</span></p>
-      <div class="tcalwrap ${cal.view}">${calBody(tid)}${cal.view==="day"?agenda(tid):""}</div>
-      <p class="tag small tckey"><i class="k free"></i> working hours <i class="k les"></i> lesson <i class="k off"></i> lesson off that day <i class="k blk"></i> blocked (↻ every week)</p>`}
-  function calendarPanel(){if(!cal.day)cal.day=addDays(new Date(),0);if(!calTutors.includes(cal.tutor))cal.tutor=calTutors[0]||null;if(!cal.tutor)return "";
+        <button class="btn ghost tcnav" data-cnav="-1" aria-label="Back">‹</button><button class="btn ghost" data-cnav="0">Today</button><button class="btn ghost tcnav" data-cnav="1" aria-label="Forward">›</button>${view!=="admin"?"":every?`<button class="btn ghost" id="tcTrain">Add staff training</button>`:`<button class="btn ghost" id="tcHours">Edit hours</button>`}</div></div>${showBar()}
+      <p class="tclabel"><b>${esc(label)}</b> <span class="tag small">${every?"Tap an item to see or change it. Choose one tutor to book lessons.":view==="admin"?"Tap an open time to book a student or block it. Tap a lesson to see or end it.":"Tap a time to block it off. Tap a block to remove it."}</span></p>
+      ${every?allDays():`<div class="tcalwrap ${cal.view}">${calBody(tid)}${cal.view==="day"?agenda(tid):""}</div>
+      <p class="tag small tckey"><i class="k free"></i> working hours <i class="k les"></i> lesson <i class="k off"></i> lesson off that day <i class="k blk"></i> blocked (↻ every week) <i class="k ini"></i> initial assessment <i class="k qua"></i> quarterly assessment <i class="k trn"></i> staff training</p>`}`}
+  function calendarPanel(){if(!cal.day)cal.day=addDays(new Date(),0);if(!calTutors.includes(cal.tutor)&&!(cal.tutor==="all"&&view==="admin"))cal.tutor=view==="admin"&&calTutors.length?"all":calTutors[0]||null;if(!cal.tutor)return "";
     later(b=>wireCal(b.querySelector("#tcalPanel")));return `<section class="ppanel tcalpanel" id="tcalPanel">${calInner()}</section>`}
   function repaintCal(){const box=document.getElementById("tcalPanel");if(box){box.innerHTML=calInner();wireCal(box)}}
   function wireCal(box){if(!box)return;
     const sel=box.querySelector("#tcTutor");if(sel)sel.addEventListener("change",()=>{cal.tutor=sel.value;repaintCal()});
+    box.querySelectorAll("[data-show]").forEach(b=>b.addEventListener("click",()=>{cal.show=b.dataset.show;repaintCal();const f=document.querySelector(`#tcalPanel [data-show="${cal.show}"]`);if(f)f.focus()}));
+    box.querySelectorAll("[data-cgo]").forEach(b=>b.addEventListener("click",()=>{cal.day=fromIso(b.dataset.cgo);repaintCal()}));
+    box.querySelectorAll("[data-train]").forEach(b=>b.addEventListener("click",()=>trainMenu(b.dataset.train)));const tr=box.querySelector("#tcTrain");if(tr)tr.addEventListener("click",trainingModal);
     box.querySelectorAll("[data-cv]").forEach(b=>b.addEventListener("click",()=>{cal.view=b.dataset.cv;repaintCal()}));
     box.querySelectorAll("[data-cnav]").forEach(b=>b.addEventListener("click",()=>{const n=+b.dataset.cnav;cal.day=n?addDays(cal.day,n*(cal.view==="week"?7:1)):addDays(new Date(),0);repaintCal()}));
     const hb=box.querySelector("#tcHours");if(hb)hb.addEventListener("click",()=>hoursModal(cal.tutor));
@@ -544,7 +601,7 @@ window.PORTAL=(()=>{
     box.querySelectorAll(".tcalcol").forEach(c=>c.addEventListener("click",e=>{if(e.target.closest("button"))return;const r=c.getBoundingClientRect(),m=+c.dataset.h0+Math.floor((e.clientY-r.top)/PX/15)*15;slotMenu(cal.tutor,c.dataset.date,m)}));
     box.querySelectorAll("[data-lesson]").forEach(b=>b.addEventListener("click",e=>{e.stopPropagation();lessonMenu(b.dataset.lesson,b.dataset.date)}));
     box.querySelectorAll("[data-block]").forEach(b=>b.addEventListener("click",e=>{e.stopPropagation();blockMenu(cal.tutor,b.dataset.block)}));
-    box.querySelectorAll("[data-aplan]").forEach(b=>b.addEventListener("click",e=>{e.stopPropagation();planModal(b.dataset.aplan)}))}
+    box.querySelectorAll("[data-aplan]").forEach(b=>b.addEventListener("click",e=>{e.stopPropagation();planModal(b.dataset.aplan,b.dataset.pid)}))}
   async function saveTI(tid,patch){const row=Object.assign({},TDEF,cache.tinfo[tid]||{},patch,{tutor_id:tid,updated_at:new Date().toISOString()});
     const clean={tutor_id:tid,availability:row.availability,blocks:row.blocks,needs:row.needs,max_students:row.max_students,lesson_min:row.lesson_min,about:row.about||null,updated_at:row.updated_at};
     const {error}=await sb().from("tutor_info").upsert(clean);if(error){toast(/blocks/.test(error.message)?"Blocked times need the latest database update (run supabase/orgs.sql again).":"Could not save: "+error.message);return false}
@@ -559,15 +616,15 @@ window.PORTAL=(()=>{
     const s=kid&&cache.byId[kid];if(s&&s.k.tutor_id&&s.k.tutor_id!==tid)out.push({t:`${s.k.name}'s tutor will change from ${pname(cache.people[s.k.tutor_id])} to ${pname(cache.people[tid])}.`,hard:false});
     if(s&&!s.k.tutor_id||s&&s.k.tutor_id!==tid){const n=cache.kids.filter(k=>k.tutor_id===tid).length;if(n>=ti.max_students)out.push({t:`The tutor already has ${n} students (their limit is ${ti.max_students}).`,hard:false})}
     return out}
-  function blockFormHTML(d,iso,min){return `<div class="tcblk"><div class="pseg"><label><input type="radio" name="blKind" value="date" checked> One day</label><label><input type="radio" name="blKind" value="week"> Every week</label></div>
+  function blockFormHTML(d,iso,min,training){return `<div class="tcblk">${training?`<input type="hidden" class="blType" value="training">`:`<label class="pfield">What is it?<select class="blType"><option value="off">Time off or busy</option><option value="training">Staff training</option></select></label>`}<div class="pseg"><label><input type="radio" name="blKind" value="date" checked> One day</label><label><input type="radio" name="blKind" value="week"> Every week</label></div>
       <div class="pgrid2 tight"><label class="pfield" data-bk="date">Date<input type="date" class="blDate" value="${iso}"></label><label class="pfield" data-bk="week" hidden>Day<select class="blDay">${[1,2,3,4,5,6,0].map(x=>`<option value="${x}" ${x===d?"selected":""}>${DAYN[x]}</option>`).join("")}</select></label></div>
       <label class="rdcheck"><input type="checkbox" class="blAll"> All day</label>
       <div class="pgrid2 tight blTimes"><label class="pfield">From<input type="time" step="900" class="blS" value="${toTime(min)}"></label><label class="pfield">To<input type="time" step="900" class="blE" value="${toTime(Math.min(1439,min+60))}"></label></div>
-      <label class="pfield">Note <small>(optional)</small><input class="blNote" maxlength="60" placeholder="Lunch, holiday, training…"></label><p class="acctMsg blMsg"></p></div>`}
+      <label class="pfield">Note <small>(optional)</small><input class="blNote" maxlength="60" placeholder="${training?"Name of the training":"Lunch, holiday, appointment…"}"></label><p class="acctMsg blMsg"></p></div>`}
   function wireBlockForm(f){const kind=()=>f.querySelector("[name=blKind]:checked").value;
     f.querySelectorAll("[name=blKind]").forEach(r=>r.addEventListener("change",()=>f.querySelectorAll("[data-bk]").forEach(x=>x.hidden=x.dataset.bk!==kind())));
     f.querySelector(".blAll").addEventListener("change",e=>f.querySelector(".blTimes").hidden=e.target.checked);
-    return ()=>{const b={id:Math.random().toString(36).slice(2,10)},note=f.querySelector(".blNote").value.trim();if(note)b.note=note;
+    return ()=>{const b={id:Math.random().toString(36).slice(2,10)},note=f.querySelector(".blNote").value.trim();if(note)b.note=note;b.type=f.querySelector(".blType").value;
       if(kind()==="date"){const v=f.querySelector(".blDate").value;if(!v)return "Choose a date.";b.date=v}else b.d=+f.querySelector(".blDay").value;
       if(!f.querySelector(".blAll").checked){const s=toMin(f.querySelector(".blS").value),e=toMin(f.querySelector(".blE").value);if(s==null||e==null||e<=s)return "The end time must be after the start time.";b.s=s;b.e=e}
       return b}}
@@ -597,13 +654,13 @@ window.PORTAL=(()=>{
   function lessonMenu(id,iso){const l=(cache.lessons||[]).find(x=>x.id===id);if(!l)return;const s=cache.byId[l.kid_id],x=iso?dayInfo(l.tutor_id,fromIso(iso)):null,off=x&&x.lessons.find(o=>o.l.id===id&&o.off);
     const box=modal(`<h2>${esc(kidName(l.kid_id))}</h2><p class="tag">Every ${DAYN[l.weekday]} at ${tm(l.start_min)}–${tm(l.start_min+l.minutes)} with ${esc(pname(cache.people[l.tutor_id]))}${l.starts_on?` · since ${esc(fromIso(l.starts_on).toLocaleDateString())}`:""}</p>
       ${off?`<p class="pnote warn">Off on ${esc(longDate(fromIso(iso)))}: the tutor blocked this time.</p>`:""}
-      ${s?`<p class="tag">${esc(s.k.grade?ASSESS.gradeName(s.k.grade):"")} ${assessOf(l.kid_id)[0]?needTag(assessOf(l.kid_id)[0].need)+" need":""} · all lessons: ${lessonsOf(l.kid_id).map(x=>`${DAYN[x.weekday].slice(0,3)} ${tm(x.start_min)}`).join(", ")}</p>`:""}
+      ${s?`<p class="tag">${morOf(s.k)?`MOR Level ${+morOf(s.k)} ·`:""} ${assessOf(l.kid_id)[0]?needTag(assessOf(l.kid_id)[0].need)+" need":""} · all lessons: ${lessonsOf(l.kid_id).map(x=>`${DAYN[x.weekday].slice(0,3)} ${tm(x.start_min)}`).join(", ")}</p>`:""}
       <div class="pbtns">${s?`<button class="btn" id="lmOpen">Open student</button>`:""}${view==="admin"?`<button class="btn ghost" id="lmEnd">End this weekly lesson</button>`:""}<button class="btn ghost" data-cx>Close</button></div>`,true);
     box.querySelector("[data-cx]").addEventListener("click",closeModal);const o=box.querySelector("#lmOpen");if(o)o.addEventListener("click",()=>detail(l.kid_id));
     const en=box.querySelector("#lmEnd");if(en)en.addEventListener("click",async()=>{if(!en.classList.contains("armed")){en.classList.add("armed");en.textContent="Tap again to end it";return}
       const {error}=await sb().from("lessons").update({active:false}).eq("id",l.id);if(error){toast(error.message);return}closeAll();toast("Lesson ended.");await render(true)})}
   function blockMenu(tid,id){const b=(tinfo(tid).blocks||[]).find(x=>x.id===id);if(!b)return;
-    const box=modal(`<h2>Blocked time</h2><p>${esc(blockText(b))}${b.note?`<br><b>${esc(b.note)}</b>`:""}</p><div class="pbtns">${canEditT(tid)?`<button class="btn" id="bmDel">Remove block</button>`:""}<button class="btn ghost" data-cx>Close</button></div>`,true);
+    const box=modal(`<h2>${isTraining(b)?"Staff training":"Blocked time"}</h2><p>${esc(blockText(b))}${b.note?`<br><b>${esc(b.note)}</b>`:""}</p><div class="pbtns">${canEditT(tid)?`<button class="btn" id="bmDel">Remove block</button>`:""}<button class="btn ghost" data-cx>Close</button></div>`,true);
     box.querySelector("[data-cx]").addEventListener("click",closeModal);const del=box.querySelector("#bmDel");
     if(del)del.addEventListener("click",async()=>{if(await saveTI(tid,{blocks:(tinfo(tid).blocks||[]).filter(x=>x.id!==id)})){closeModal();repaintCal();paintBlocks()}})}
   // weekly hours: one range per working day (breaks go in blocked times)
@@ -677,7 +734,7 @@ window.PORTAL=(()=>{
   function askTab(){if(!window.ASKBOT)return `<section class="pempty"><h2>Ask is loading</h2><p class="tag">Reload the page if this stays.</p></section>`;
     later(b=>ASKBOT.wire(b.querySelector("#askPanel"),askCtx()));return `<section class="ppanel askpanel" id="askPanel">${ASKBOT.html(askCtx())}</section>`}
   function askCtx(){return {cache,me,view,orgFilter,DAY,
-    H:{esc,pname,tm,DAYN,isoDay,assessOf,initialOf,assessState,lessonsOf,tinfo,needTag,nextDue,planOf,plansOn,shortDate,ago,STATUS,
+    H:{esc,pname,tm,DAYN,isoDay,assessOf,initialOf,assessState,lessonsOf,tinfo,needTag,nextDue,planOf,morOf,inProgress,plansOn,shortDate,ago,STATUS,
       detail,planModal,matchTutors:id=>matchTutors(cache.byId[id]),
       openCal(tid,iso){tab="schedule";document.querySelectorAll("#dash .ptabs button").forEach(x=>x.classList.toggle("on",x.dataset.tab==="schedule"));cal.tutor=tid;if(iso){cal.day=new Date(iso+"T12:00");cal.view="day"}render();setTimeout(()=>{const p=document.getElementById("tcalPanel");if(p)p.scrollIntoView({behavior:"smooth",block:"start"})},50)}}}}
 

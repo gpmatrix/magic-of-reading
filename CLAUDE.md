@@ -42,7 +42,7 @@ It needs internet for two things: Google Fonts (Fredoka, Lexend) and three.js r1
 - Client: `portal.js` + `portal.css` (loaded by index.html), rendering into `<section id="dash">` via `showScreen("dash")`. `PORTAL.open("parent"|"tutor"|"admin")`, `PORTAL.inbox()`, `PORTAL.loadSettings()` (applies website_url, announcement, default_level, focus_games, stars_to_mark → `window.MARK_AT`, inactive_days).
 - `CLOUD.afterSignIn()` loads the profile, logs a login (at most every 30 min per device), shows unread messages, and sends tutors/admins to their dashboard. `finish()` calls `CLOUD.logPlay()`, queued in `mor_playq` and retried when back online.
 - Invites: `supabase/invites.sql` (run after roles.sql). Admins create invite links (People & roles → Invites) for any role; tutors create "Invite a family" links. `?invite=CODE` is stored as `mor_invite` and the sign-up screen opens; after every sign-in `redeem_invite` uses that code or an unused invite sent to the same email (roles only go up). A tutor's family invite stores `mor_linkcode`, and each child the parent adds is connected to that tutor. Links are shared by copy or a `mailto:` draft; the app sends no email itself.
-- `portal.js`, `portal.css`, `charts.js`, `assess.js`, `reader.js`, `chat.js`, `live.js`, `livelink.js` and `live.css` are loaded with `?v=N` (currently 10; `student.html` also loads the last two). Bump N in index.html whenever any of them changes, or browsers keep the old copy for up to 10 minutes.
+- `portal.js`, `portal.css`, `charts.js`, `assess.js`, `reader.js`, `chat.js`, `live.js`, `livelink.js` and `live.css` are loaded with `?v=N` (currently 11; `student.html` also loads the last two). Bump N in index.html whenever any of them changes, or browsers keep the old copy for up to 10 minutes.
 
 ## Organizations, assessments, scheduling, home reader, charts
 
@@ -88,3 +88,11 @@ It needs internet for two things: Google Fonts (Fredoka, Lexend) and three.js r1
 - Sound only is recorded, one clip per item, only after the parent-consent box is ticked. Remote: the student's audio from the call. Same room: the assessor's microphone. Review shows a "Delete all recordings" button and the 3-month date from the DCU form.
 - Charts and the Ask chat compare only results of the same test `version`.
 - Handwriting later: writing items have `screen:"write"` and spelling rows send `{v:"task",kind:"write"}`; put a drawing canvas in `screenHTML` for that view and send strokes back over the link.
+
+## Calendar filter, trainings, in progress, MOR Level
+
+- Calendar (`calendarPanel()`): `cal.show` filters it (all, initial, quarterly, training, sessions); `shownDay()` is the filtered day, `dayInfo()` the full one (use it for clashes and totals). Admins start on "All tutors" (`cal.tutor==="all"`, `allDays()`), a list that also shows planned assessments with no tutor. On one tutor's calendar a plan with no tutor sits with the student's own tutor (`planTid`).
+- Staff trainings are `tutor_info.blocks` entries with `type:"training"` (older ones: a note containing "training"). Admins add one for many tutors with "Add staff training".
+- "In progress" = an open `assess_sessions` row newer than the last assessment (`inProgress(kidId)`), staff only. Closing a live assessment where nothing was entered deletes its session.
+- Assessments can be marked complete with parts left out ("Mark complete" in live.js, "Mark complete now" in assess.js); `scores.incomplete` lists `[part, what is left]`, the overall score is labelled partial and is kept out of the trend chart.
+- MOR Level (1 to 5) replaced school grade in the portal: `supabase/mor_level.sql` adds `kids.mor_level` and `set_mor_level` (tutor or org admin only); `morOf(k)`, `morSel(k)` in portal.js; each assessment keeps the level in `scores.mor`. School grade is still asked for inside the assessments because the typical scores and the DCU form use it.

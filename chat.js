@@ -99,7 +99,7 @@ window.ASKBOT=(()=>{
   A.oneLesson=p=>{const n=/\btwo\b|\b2\b/.test(p.q)&&/fewer|less/.test(p.q)?2:1,list=kids(p).filter(s=>H().lessonsOf(s.k.id).length===1);
     return {text:list.length?`${list.length} student${list.length===1?" has":"s have"} just one lesson a week.`:"No student has just one lesson a week.",items:list.map(s=>{const l=H().lessonsOf(s.k.id)[0];return kidItem(s,`${H().DAYN[l.weekday]}s at ${H().tm(l.start_min)} with ${H().pname(C().people[l.tutor_id])}`,{match:s.k.id})})}};
   A.kidInfo=p=>{const out=p.kids.slice(0,5).map(k=>{const s=C().byId[k.id],ls=H().lessonsOf(k.id),t=C().people[k.tutor_id],a=H().assessOf(k.id)[0],pl=H().planOf(k.id);
-      return kidItem(s,[t?"Tutor "+H().pname(t):"No tutor",ls.length?ls.map(l=>`${H().DAYN[l.weekday].slice(0,3)} ${H().tm(l.start_min)}`).join(", "):"no lessons",a?`last assessment ${a.scores&&a.scores.composite!=null?a.scores.composite+"%":""} (${a.need||"–"} need)`:"not assessed",pl?"next assessment "+H().shortDate(pl.due_on):"",`last played ${H().ago(s.lastActive)}`].filter(Boolean).join(" · "))});
+      return kidItem(s,[H().morOf(k)?"MOR Level "+H().morOf(k):"",t?"Tutor "+H().pname(t):"No tutor",ls.length?ls.map(l=>`${H().DAYN[l.weekday].slice(0,3)} ${H().tm(l.start_min)}`).join(", "):"no lessons",a?`last assessment ${a.scores&&a.scores.composite!=null?a.scores.composite+"%":""} (${a.need||"–"} need)`:"not assessed",pl?"next assessment "+H().shortDate(pl.due_on):"",`last played ${H().ago(s.lastActive)}`].filter(Boolean).join(" · "))});
     return {text:p.kids.length>5?`I found ${p.kids.length} students with that name. Here are the first five:`:`Here's what I have:`,items:out}};
   A.tutorDay=p=>{const t=p.tutors[0],ds=p.days.length?p.days:[1,2,3,4,5],ls=tl(t.id).filter(l=>ds.includes(l.weekday)).sort((a,b)=>a.weekday-b.weekday||a.start_min-b.start_min);
     const ti=H().tinfo(t.id),hrs=(ti.availability||[]).filter(a=>ds.includes(a.d));
@@ -124,9 +124,13 @@ window.ASKBOT=(()=>{
     return {text:list.length?`${list.length} student${list.length===1?" hasn't":"s haven't"} played in ${n} days or more.`:`Everyone has played in the last ${n} days.`,items:list.map(s=>kidItem(s,`last played ${H().ago(s.lastActive)}${C().people[s.k.tutor_id]?" · tutor "+H().pname(C().people[s.k.tutor_id]):""}`))}};
   A.status=p=>{const want=/attention/.test(p.q)?"attention":/slow/.test(p.q)?"slowing":"ontrack",list=kids(p).filter(s=>s.status===want);
     return {text:`${list.length} student${list.length===1?" is":"s are"} "${H().STATUS[want][0]}".`,items:list.map(s=>kidItem(s,`last played ${H().ago(s.lastActive)} · ${s.last7} games this week`))}};
-  A.progress=p=>{const worst=/least|not improv|no progress|declin|worse|drop/.test(p.q),rows=kids(p).map(s=>{const as=H().assessOf(s.k.id).filter((a,i,l)=>a.scores&&a.scores.composite!=null&&a.version===l[0].version);return as.length>1?[s,as[0].scores.composite-as[1].scores.composite,as[0].scores.composite]:null}).filter(Boolean);
+  A.progress=p=>{const worst=/least|not improv|no progress|declin|worse|drop/.test(p.q),rows=kids(p).map(s=>{const as=H().assessOf(s.k.id).filter((a,i,l)=>a.scores&&a.scores.composite!=null&&!a.scores.incomplete&&a.version===l[0].version);return as.length>1?[s,as[0].scores.composite-as[1].scores.composite,as[0].scores.composite]:null}).filter(Boolean);
     rows.sort((a,b)=>worst?a[1]-b[1]:b[1]-a[1]);
     return {text:rows.length?`${worst?"Smallest":"Biggest"} change in overall reading score between the last two assessments (${rows.length} students have two or more).`:"No student has two assessments yet, so there is no progress to compare.",items:rows.slice(0,25).map(([s,d,c])=>kidItem(s,`${d>=0?"+":""}${d} points · now ${c}%`))}};
+  A.morList=p=>{const n=p.mor,list=kids(p).filter(s=>n?+H().morOf(s.k)===n:!H().morOf(s.k));
+    return {text:n?`${list.length} student${list.length===1?" is":"s are"} in MOR Level ${n}.`:`${list.length} student${list.length===1?" has":"s have"} no MOR Level set yet.`,items:list.map(s=>kidItem(s,C().people[s.k.tutor_id]?"tutor "+H().pname(C().people[s.k.tutor_id]):"no tutor"))}};
+  A.started=p=>{const list=kids(p).filter(s=>H().inProgress(s.k.id));
+    return {text:list.length?`${list.length} assessment${list.length===1?" is":"s are"} in progress.`:"No assessment is in progress.",items:list.map(s=>kidItem(s,`started ${new Date(H().inProgress(s.k.id).started_at).toLocaleDateString()}`))}};
   A.count=p=>{const ks=kids(p),ts=tutors(p),fam=new Set(ks.map(s=>s.k.owner)).size,ls=(C().lessons||[]).filter(l=>ks.some(s=>s.k.id===l.kid_id));
     const per=multiOrg(p)?(C().orgs||[]).map(o=>`${o.name}: ${C().stats.filter(s=>s.k.org_id===o.id).length} students, ${Object.values(C().people).filter(t=>t.role==="tutor"&&t.org_id===o.id).length} tutors`):[];
     return {text:`${ks.length} students, ${fam} famil${fam===1?"y":"ies"}, ${ts.length} tutors and ${ls.length} weekly lessons${p.orgs&&p.orgs.length?" in "+p.orgs.map(o=>o.name).join(", "):""}.`,list:per}};
@@ -139,10 +143,13 @@ window.ASKBOT=(()=>{
     return {text:`${H().pname(t)} has ${list.length} student${list.length===1?"":"s"}.`,items:list.map(s=>kidItem(s,H().lessonsOf(s.k.id).map(l=>`${H().DAYN[l.weekday].slice(0,3)} ${H().tm(l.start_min)}`).join(", ")||"no lessons")),actions:[{label:"Open calendar",tutor:t.id}]}};
 
   // which answer fits the question
-  function route(q){const p={q,days:days(q),len:length(q),orgs:orgsIn(q),tutors:peopleIn(q,"tutor"),kids:kidsIn(q),needs:needsIn(q)};Object.assign(p,times(q));
+  function route(q){const p={q,days:days(q),len:length(q),orgs:orgsIn(q),tutors:peopleIn(q,"tutor"),kids:kidsIn(q),needs:needsIn(q)};Object.assign(p,times(q));const mm=/\bmor(?: level)? ?([1-5])\b/.exec(q);if(mm)p.mor=+mm[1];
     const has=re=>re.test(q),assess=has(/assess|asses|asess|ases+m|test|screen|quarterl|evaluat/),sched=has(/schedul|plann|booked|on the calendar|set up|date/);
     let i=null;
     if(has(/^(help|hi|hello|hey|what can you)|\bexamples?\b/))i="help";
+    else if(p.mor)i="morList";
+    else if(has(/(no|without a?|missing a?) ?mor level/))i="morList";
+    else if(assess&&has(/in progress|unfinished|not finished|started|incomplete/))i="started";
     else if(assess&&has(/not (been |yet )?schedul|unschedul|no date|isn'?t schedul|aren'?t schedul|hasn'?t been|haven'?t been|without a date|need(s)? (to be )?schedul/))i="dueNotPlanned";
     else if(assess&&has(/waiting|approv|review|pending|submitted/))i="waiting";
     else if(assess&&has(/no (initial )?assess|never|not (been )?assessed|without (an )?assess|need(s)? an initial|initial/))i="noAssess";
