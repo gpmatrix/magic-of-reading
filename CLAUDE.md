@@ -1,6 +1,6 @@
 # Magic of Reading Games
 
-A single-page reading-games web app for the Magic of Reading (MOR 1) dyslexia program. Everything lives in `index.html`: markup, CSS, and JavaScript. No build step.
+A single-page reading-games web app for the Magic of Reading (MOR 1) dyslexia program. The page, word lists and shared code live in `index.html`; the games are in `games.js` + `games.css` on top of `stage.js`. No build step.
 
 ## Run it
 
@@ -16,7 +16,7 @@ It needs internet for two things: Google Fonts (Fredoka, Lexend) and three.js r1
 
 - **Home screen**: logo, then Games, Quest for the Magic of Reading, Website, Certifications.
 - **Games hub**: Quest map panel at the top (four lands and the castle, hero on the current land; tap a land to open its games), 8 core games, then the "New potential games" section grouped as Phonics & decoding, Spelling, Reading fluency, Keeping kids coming back. A "Focus set" toggle shows only six chosen games.
-- **26 games**, each a function `RUN.<id>(box, score)` that renders into `box` and may return a cleanup function. Ids: match, build, swat, bingo, boom, connect, color, hunt, balloons, ships, living, trail, arch, blend, family, syllable, vowel, missing, scramble, spell, rhyme, sentence, story, speed, ladder, quest. (The Word Garden game was removed; `prog.words` is still recorded but no longer shown.)
+- **26 games** in `games.js`, each `RUN.<id>(box, score)`, made with `def(id, G => …)`; it renders into `box` and returns a cleanup function. Ids: match, build, swat, bingo, boom, connect, color, hunt, balloons, ships, living, trail, arch, blend, family, syllable, vowel, missing, scramble, spell, rhyme, sentence, story, speed, ladder, quest. (The Word Garden game was removed; `prog.words` is still recorded but no longer shown.)
 - **Quest for the Magic of Reading**: journey map through four lands to the castle with three heroes (Kyle the Wizard, Rocky the Dragon, Murphy the Unicorn). `journey3D()` is the three.js version; `journeyArt()` and the `.jmap` markup are the flat fallback.
 - **Kyle the Word Wizard**: help bubble (`HELP` text per game) and a guided tour (`TOUR` steps).
 
@@ -26,8 +26,16 @@ It needs internet for two things: Google Fonts (Fredoka, Lexend) and three.js r1
 - Word data: `WORDS` (Dolch lists by level), `SENTENCES`, `CVC`, `FAMILIES`, `SYLL`, `RHYMES`, `STORIES`, `LADDERS`, `TRAIL_WORDS`, `SYL_WORDS`.
 - Game registry: `GAMES` (core 8) and `NEW_GAMES`; `ALL` is both. Icons are in `ICONS`, keyed by game id.
 - Flash card scenes: `LIVE.<word>` objects with a canvas `draw(k, t, W, H)` function.
+- The big picture on each hub tile is `GAME_ART.<id>` (end of `games.js`); the small one in the game's title sign is still `ICONS`.
 - V3 layer: `BUDDY` (Kyle reacts in the corner on every right or wrong `.msg`, answer streak banner at 3, 5, 10, streak dots in the game header, +1 pops) and `PICS`/`picSVG()`/`picImg()` for drawn pictures.
 - Shared helpers: `speak()` (browser text-to-speech), `finish()` (results screen, stars, garden and quest recording), `FX` (sparkles, confetti, sound effects), `showScreen()`, `home()`, `open(id)`.
+
+## The games' look: pages of a pop-up book
+
+- `stage.js` holds `HERO_ART` (Kyle, Rocky, Murphy, scout Kyle) and `STAGE`: the paper world behind each game (`enter(id)` builds `#world`; its scene comes from the game's quest land, with extra scenes for swat, ships, balloons and quest), the trail at the bottom where the hero walks to the castle (`G.prog(done, total)`), the results book (`bookHTML`), and the motion helpers (`mv, shake, hop, pop, fly, burst`), which do nothing under reduced motion.
+- Every game gets a `G` object: `G.wait` and `G.every` instead of `setTimeout`/`setInterval` (they stop when the child leaves), `G.msg(text, "good"|"bad")` (this is what sets off sounds, sparkles and Kyle), `G.end(stars, text)`.
+- Dark mode turns the world to night (`#world` variables in `games.css`, both dark rules); the toys stay white card with navy ink. Vowels are always blue. Never put decoration on top of a letter.
+- Classes in the games start with `g-` or a short game prefix. Each game should fit without scrolling at 820×760, 1024×768 and 390×844 (Word Ships' battle scrolls slightly on phones); boards with small squares use `short()` to skip long words.
 
 ## Accounts and cloud saving (Supabase)
 
@@ -42,7 +50,7 @@ It needs internet for two things: Google Fonts (Fredoka, Lexend) and three.js r1
 - Client: `portal.js` + `portal.css` (loaded by index.html), rendering into `<section id="dash">` via `showScreen("dash")`. `PORTAL.open("parent"|"tutor"|"admin")`, `PORTAL.inbox()`, `PORTAL.loadSettings()` (applies website_url, announcement, default_level, focus_games, stars_to_mark → `window.MARK_AT`, inactive_days).
 - `CLOUD.afterSignIn()` loads the profile, logs a login (at most every 30 min per device), shows unread messages, and sends tutors/admins to their dashboard. `finish()` calls `CLOUD.logPlay()`, queued in `mor_playq` and retried when back online.
 - Invites: `supabase/invites.sql` (run after roles.sql). Admins create invite links (People & roles → Invites) for any role; tutors create "Invite a family" links. `?invite=CODE` is stored as `mor_invite` and the sign-up screen opens; after every sign-in `redeem_invite` uses that code or an unused invite sent to the same email (roles only go up). A tutor's family invite stores `mor_linkcode`, and each child the parent adds is connected to that tutor. Links are shared by copy or a `mailto:` draft; the app sends no email itself.
-- `portal.js`, `portal.css`, `charts.js`, `assess.js`, `reader.js`, `chat.js`, `live.js`, `livelink.js`, `live.css`, `report.js`, `report.css` and `pro.css` are loaded with `?v=N` (currently 13; `student.html` also loads the last two). Bump N in index.html whenever any of them changes, or browsers keep the old copy for up to 10 minutes.
+- `stage.js`, `games.js`, `games.css`, `portal.js`, `portal.css`, `charts.js`, `assess.js`, `reader.js`, `chat.js`, `live.js`, `livelink.js`, `live.css`, `report.js`, `report.css` and `pro.css` are loaded with `?v=N` (currently 14; `student.html` also loads the last two). Bump N in index.html whenever any of them changes, or browsers keep the old copy for up to 10 minutes.
 
 ## Organizations, assessments, scheduling, home reader, charts
 
