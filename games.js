@@ -607,6 +607,8 @@ const {RUN,GAME_ART}=(()=>{
     nest:()=>`<g fill="#9fd8f0" ${INK}><ellipse cx="32" cy="42" rx="13" ry="17"/><ellipse cx="68" cy="42" rx="13" ry="17"/><ellipse cx="50" cy="38" rx="13" ry="18"/></g><path d="M8 48Q50 64 92 48Q90 88 50 88Q10 88 8 48Z" fill="#b5743a" ${INK}/><path d="M16 60Q40 74 62 66M34 80Q60 82 82 62M20 72Q32 74 42 82M58 58Q74 60 88 54" fill="none" stroke="#7a4b22" stroke-width="3" stroke-linecap="round"/>`,
     van:()=>`<path d="M8 72V30Q8 22 16 22H62Q70 22 75 30L84 46Q94 48 94 58V72Z" fill="#45b552" ${INK}/><path d="M60 30H68L77 46H60Z" fill="#cdeafd" ${INK}/><rect x="18" y="30" width="32" height="16" rx="3" fill="#cdeafd" ${INK}/><path d="M8 58H94" stroke="#fff" stroke-width="4"/><g fill="#fff" ${INK}><circle cx="28" cy="74" r="11"/><circle cx="74" cy="74" r="11"/></g><circle cx="28" cy="74" r="3" fill="#28306a"/><circle cx="74" cy="74" r="3" fill="#28306a"/>`,
     "yo-yo":()=>`<path d="M50 40V10Q50 2 60 4Q68 8 60 14Q54 16 50 12" fill="none" ${INK}/><circle cx="50" cy="60" r="33" fill="#e8524a" ${INK}/><circle cx="50" cy="60" r="20" fill="#ffc93c" ${INK}/>`+HERO_ART.star(50,60,11,"#fff"),
+    dice:()=>`<g transform="rotate(-10 34 60)"><rect x="8" y="36" width="48" height="48" rx="10" fill="#e8524a" ${INK}/><g fill="#fff"><circle cx="21" cy="49" r="5"/><circle cx="43" cy="49" r="5"/><circle cx="32" cy="60" r="5"/><circle cx="21" cy="71" r="5"/><circle cx="43" cy="71" r="5"/></g></g><g transform="rotate(12 70 36)"><rect x="50" y="12" width="42" height="42" rx="9" fill="#fff" ${INK}/><g fill="#28306a"><circle cx="61" cy="23" r="4.500"/><circle cx="71" cy="33" r="4.500"/><circle cx="81" cy="43" r="4.500"/></g></g>`,
+    giraffe:()=>`<path d="M38 50H62L70 94H30Z" fill="#ffc93c" ${INK}/><g fill="#c9772b"><circle cx="43" cy="64" r="5"/><circle cx="57" cy="72" r="6"/><circle cx="43" cy="83" r="5"/></g><path d="M41 18V6M59 18V6" ${INK}/><circle cx="41" cy="6" r="4.500" fill="#c9772b" ${INK}/><circle cx="59" cy="6" r="4.500" fill="#c9772b" ${INK}/><path d="M30 26L10 20Q12 36 30 36ZM70 26L90 20Q88 36 70 36Z" fill="#ffc93c" ${INK}/><path d="M28 28Q28 14 50 14Q72 14 72 28L66 50Q62 60 50 60Q38 60 34 50Z" fill="#ffc93c" ${INK}/><path d="M34 46Q50 36 66 46Q66 61 50 61Q34 61 34 46Z" fill="#ffe6c2" ${INK}/>${eyes(40,60,31,4)}<circle cx="45" cy="48" r="2" fill="#28306a"/><circle cx="55" cy="48" r="2" fill="#28306a"/><path d="M45 54Q50 57 55 54" fill="none" ${INK}/>`,
     zebra:()=>`<path d="M30 26L22 4L42 16ZM70 26L78 4L58 16Z" fill="#fff" ${INK}/><path d="M42 14Q50 2 58 14V30H42Z" fill="#28306a"/><path d="M26 34Q26 14 50 14Q74 14 74 34L66 72Q64 92 50 92Q36 92 34 72Z" fill="#fff" ${INK}/><g fill="#28306a"><path d="M43 14H57L50 34Z"/><path d="M27 28L40 34L28 38ZM73 28L60 34L72 38ZM30 50L41 53L32 58ZM70 50L59 53L68 58Z"/></g><path d="M34 70Q50 60 66 70Q64 92 50 92Q36 92 34 70Z" fill="#8a92b8" ${INK}/>${eyes(39,61,45,4)}<circle cx="44" cy="77" r="2.500" fill="#28306a"/><circle cx="56" cy="77" r="2.500" fill="#28306a"/><path d="M44 84Q50 88 56 84" fill="none" ${INK}/>`};
   // letter, kind (short, long, soft or plain), then [spelling on the first tile, word]; the partner tile shows the letter by itself.
   // Long vowels play the recorded letter NAME, which is the long sound. Soft c and g play the recorded s and j.
@@ -614,24 +616,29 @@ const {RUN,GAME_ART}=(()=>{
     ["a","long",["ai","rain"],["a_e","cake"],["a_e","lake"]],["e","long",["ee","bee"],["ee","tree"],["ey","key"]],["i","long",["igh","light"],["i_e","kite"]],["o","long",["oa","boat"],["oa","coat"]],["u","long",["u_e","cube"],["u","unicorn"]],
     ["c","soft",["c","pencil"]],["g","soft",["g","gem"]],
     ...Object.entries({b:"bear book balloon",c:"cat car cookie",d:"dog duck",f:"fish fox",g:"goat",h:"hat house hen",j:"jar jug",k:"king kangaroo",l:"ladybug",m:"moon mouse monkey",n:"nest",p:"penguin pizza",q:"queen",r:"rabbit rocket ring",s:"sun socks",t:"tiger turtle",v:"van",w:"wing watermelon",x:"box",y:"yo-yo",z:"zebra"}).map(([l,w])=>[l,"",...w.split(" ").map(x=>[l,x])])];
+  // Level 2: the two tiles of a pair show different words, so the picture no longer gives the match away. Extra words for sounds with only one above.
+  const MJ_MORE={ashort:["a","cat hat"],csoft:["c","dice"],gsoft:["g","giraffe"],g:["g","dog bug log"],l:["l","lake log"],n:["n","hen pen"],v:["v","avocado"],x:["x","fox"]};
+  const mjReplay=hard=>{try{localStorage.setItem("mor_mj",hard?"2":"1")}catch(e){}open("mahjong")};
   const MJ_BOARDS={small:{cols:6,rows:4,layers:[[4,6,6,4],[0,4,4,0],[0,2,0,0]]},big:{cols:8,rows:4,layers:[[6,8,8,6],[0,4,4,0],[0,2,0,0]]}};
   def("mahjong",G=>{
+    let hard=false;try{hard=localStorage.getItem("mor_mj")==="2"}catch(e){}
+    const words=([l,k,...o])=>{const m=hard&&MJ_MORE[l+k];return m?[...o,...m[1].split(" ").map(w=>[m[0],w])]:o};
     const wide=innerWidth>=700&&!["pp","p"].includes(level()),B=MJ_BOARDS[wide?"big":"small"],get=(l,k)=>MJ.find(m=>m[0]===l&&m[1]===k);
     const cells=B.layers.flatMap((rows,z)=>rows.flatMap((n,y)=>Array.from({length:n},(_,i)=>({x:(B.cols-n)/2+i,y,z})))),need=cells.length/2;
     // look-alikes first: the same letter with two different sounds, so listening matters
     const sets=shuffle("aeiou".split("")).slice(0,wide?4:3).flatMap(v=>[get(v,"short"),get(v,"long")]);
     (wide?["c","g"]:shuffle(["c","g"]).slice(0,1)).forEach(l=>sets.push(get(l,""),get(l,"soft")));
-    sets.push(...shuffle(MJ.filter(m=>!m[1]&&!sets.includes(m))).slice(0,need-sets.length));
-    const faces=sets.map(([l,k,...o])=>{const [sp,w]=o[Math.floor(Math.random()*o.length)];return {l,k,w,key:l+k,sp}});
+    sets.push(...shuffle(MJ.filter(m=>!m[1]&&!sets.includes(m)&&(!hard||words(m).length>1))).slice(0,need-sets.length));
+    const faces=sets.map(m=>{const [l,k]=m,[a,b]=shuffle(words(m));return {l,k,w:a[1],w2:hard?b[1]:a[1],key:l+k,sp:a[0]}});
     const say=t=>t.k==="long"?sayName(t.l):sayLetter(t.k==="soft"?{c:"s",g:"j"}[t.l]:t.l);
     const free=(t,all)=>!all.some(o=>o!==t&&o.x===t.x&&o.y===t.y&&o.z>t.z)&&!(all.some(o=>o.y===t.y&&o.z===t.z&&o.x===t.x-1)&&all.some(o=>o.y===t.y&&o.z===t.z&&o.x===t.x+1));
     // deal by taking the board apart two open tiles at a time, so every board can be finished
     function deal(pos,pairs){for(let k=0;k<200;k++){let left=[...pos];const out=[];for(const p of shuffle(pairs)){const f=shuffle(left.filter(t=>free(t,left)));if(f.length<2)break;p.forEach((t,i)=>out.push([t,f[i]]));left=left.filter(c=>c!==f[0]&&c!==f[1])}if(!left.length)return out}return null}
     let tiles=[],sel=null,busy=false,done=0,miss=0;
-    const pairs=faces.map(f=>[{...f,g:f.sp},{...f,g:f.l}]);deal(cells,pairs).forEach(([t,c])=>tiles.push(Object.assign(t,{x:c.x,y:c.y,z:c.z})));
+    const pairs=faces.map(f=>[{...f,g:f.sp},{...f,g:f.l,w:f.w2}]);deal(cells,pairs).forEach(([t,c])=>tiles.push(Object.assign(t,{x:c.x,y:c.y,z:c.z})));
     const total=pairs.length;G.score(`0/${total}`);
     const art=w=>MJ_PICS[w]?MJ_PICS[w]():PICS[w],vow=t=>isVowel(t.l);
-    G.render(`<div class="g-ask mj-ask"><p>Tap a tile to hear it. Match tiles with the same letter and the same sound.</p><span class="g-row"><button class="g-btn" id="hint">Hint</button><button class="g-btn" id="mix">Mix up</button></span></div>
+    G.render(`<div class="g-ask mj-ask"><p>${hard?"The pictures are different now! Listen, then match the same letter and the same sound.":"Tap a tile to hear it. Match tiles with the same letter and the same sound."}</p><span class="g-row"><button class="g-btn" id="hint">Hint</button><button class="g-btn" id="mix">Mix up</button><button class="g-btn" id="lvl">${hard?"Easier":"Harder"}</button></span></div>
       <div class="g-mj" style="--cols:${B.cols};--rows:${B.rows}">${tiles.map((t,i)=>`<button class="mj-t" data-i="${i}"><span class="mj-f"><b class="${vow(t)?"vow":""} n${t.g.length}">${t.g}</b><svg viewBox="0 0 100 100" aria-hidden="true">${art(t.w)}</svg></span></button>`).join("")}</div>`+MSG);
     G.$$(".mj-t").forEach(b=>{tiles[b.dataset.i].el=b});G.prog(0,total);
     function place(){tiles.forEach(t=>{const s=t.el.style,f=free(t,tiles);s.setProperty("--x",t.x);s.setProperty("--y",t.y);s.setProperty("--z",t.z);s.zIndex=t.z*100+t.y*10+Math.round(t.x);t.el.classList.toggle("stuck",!f);
@@ -643,6 +650,7 @@ const {RUN,GAME_ART}=(()=>{
       // a tall pile can be impossible to finish; then lay the last tiles out flat
       const out=deal(tiles.map(t=>({x:t.x,y:t.y,z:t.z})),pr)||deal(cells.filter(c=>!c.z).slice(0,tiles.length),pr);
       out.forEach(([t,c])=>Object.assign(t,{x:c.x,y:c.y,z:c.z}));place();G.msg(text)}
+    G.$("#lvl").addEventListener("click",()=>mjReplay(!hard));
     G.$("#mix").addEventListener("click",()=>{if(!busy&&tiles.length)mix("All mixed up!")});
     G.$("#hint").addEventListener("click",()=>{if(busy)return;const m=move();if(!m)return;miss++;pick1(null);m.forEach(t=>{t.el.classList.add("hint");hop(t.el.firstElementChild,14);G.wait(()=>t.el.classList.remove("hint"),1800)});say(m[0])});
     G.$(".g-mj").addEventListener("click",e=>{const b=e.target.closest(".mj-t");if(!b||busy)return;const t=tiles.find(x=>x.el===b);if(!t)return;say(t);
@@ -660,8 +668,9 @@ const {RUN,GAME_ART}=(()=>{
         [[a,p],[t,q]].forEach(([x,r],i)=>{x.el.style.zIndex=900;x.el.classList.add("gone");mv(x.el.firstElementChild,[{transform:"none"},{transform:`translate(${mx-r.left+(i?1:-1)*r.width/2}px,${my-r.top}px) scale(1.15)`,offset:.55},{transform:`translate(${mx-r.left}px,${my-r.top}px) scale(0)`}],{duration:760,easing:"ease-in-out",fill:"forwards"}).then(()=>x.el.remove())});
         G.wait(()=>burst(a.el,["★","♥"],8),still()?0:380);
         place();G.prog(done,total);
-        G.msg(a.g===t.g?`${a.g} and ${t.g} match, as in ${a.w}!`:`${a.g} and ${t.g} make the same sound, as in ${a.w}!`,"good");G.wait(()=>speak(a.w===t.w?a.w:a.w+", "+t.w),550);
-        if(!tiles.length)return G.wait(()=>G.end(miss<=3?3:miss<=8?2:1,`You matched all ${total} pairs of sounds!`),1900);
+        const as=a.w===t.w?a.w:`${a.w} and ${t.w}`;G.msg(a.g===t.g?`${a.g} and ${t.g} match, as in ${as}!`:`${a.g} and ${t.g} make the same sound, as in ${as}!`,"good");G.wait(()=>speak(a.w===t.w?a.w:a.w+", "+t.w),550);
+        if(!tiles.length)return G.wait(()=>{const n=miss<=3?3:miss<=8?2:1;G.end(n,`You matched all ${total} pairs of sounds!`);
+          const row=!hard&&n>1&&G.$(".g-done .g-row");if(row){const b=document.createElement("button");b.className="g-btn";b.id="harder";b.textContent="Try the harder level";b.addEventListener("click",()=>mjReplay(true));row.children[0].after(b)}},1900);
         if(!move()){busy=true;G.wait(()=>{busy=false;mix("No open matches, so the tiles got mixed up. Keep going!")},1500)}
       },650)});
   });
