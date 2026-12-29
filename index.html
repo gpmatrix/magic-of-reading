@@ -7,7 +7,7 @@ if(/[?&]preview=1(&|$)/.test(location.search)){(function(){const m=Object.create
   window.PREVIEW=ok;if(!ok){document.documentElement.innerHTML="<p style='font:16px sans-serif;padding:20px'>Preview is not available in this browser.</p>";throw new Error("preview storage")}
   m.mor_toured="1";m.mor_mute="1";if(q.get("place"))m.mor_place=q.get("place");if(q.get("lv"))m.mor_place=JSON.stringify(Object.assign(JSON.parse(m.mor_place||"{}"),{lv:q.get("lv")}));
 })()}</script>
-<meta name="claude:search" content="A colourful reading-games app for young children with 26 games for sight words, phonics, spelling and reading fluency. Kids flip cards, pop syllable balloons, match rhyming pictures and build sentences while Kyle the Word Wizard cheers them on. It has drawn storybook pictures, answer streaks, confetti and a quest map through four lands to a castle, and it remembers where each child left off. Similar to an educational phonics arcade.">
+<meta name="claude:search" content="A colourful reading-games app for young children with 27 games for sight words, phonics, spelling and reading fluency. Kids flip cards, pop syllable balloons, match rhyming pictures and build sentences while Kyle the Word Wizard cheers them on. It has drawn storybook pictures, answer streaks, confetti and a quest map through four lands to a castle, and it remembers where each child left off. Similar to an educational phonics arcade.">
 
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Lexend:wght@400;500;600;700&display=swap">
@@ -460,23 +460,23 @@ body{background:var(--bg) linear-gradient(170deg,var(--sky1) 0%,var(--sky2) 55%,
 .whochip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .whochip.offline{border-style:dashed;border-color:var(--muted)}
 </style>
-<link rel="stylesheet" href="games.css?v=14">
+<link rel="stylesheet" href="games.css?v=15">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js"></script>
-<link rel="stylesheet" href="portal.css?v=14">
-<script src="stage.js?v=14"></script>
-<script src="games.js?v=14"></script>
-<script src="portal.js?v=14"></script>
-<script src="charts.js?v=14"></script>
-<script src="assess.js?v=14"></script>
-<script src="report.js?v=14"></script>
-<script src="reader.js?v=14"></script>
-<script src="chat.js?v=14"></script>
-<link rel="stylesheet" href="live.css?v=14">
-<link rel="stylesheet" href="report.css?v=14">
-<link rel="stylesheet" href="pro.css?v=14">
-<script src="livelink.js?v=14"></script>
-<script src="live.js?v=14"></script>
+<link rel="stylesheet" href="portal.css?v=15">
+<script src="stage.js?v=15"></script>
+<script src="games.js?v=15"></script>
+<script src="portal.js?v=15"></script>
+<script src="charts.js?v=15"></script>
+<script src="assess.js?v=15"></script>
+<script src="report.js?v=15"></script>
+<script src="reader.js?v=15"></script>
+<script src="chat.js?v=15"></script>
+<link rel="stylesheet" href="live.css?v=15">
+<link rel="stylesheet" href="report.css?v=15">
+<link rel="stylesheet" href="pro.css?v=15">
+<script src="livelink.js?v=15"></script>
+<script src="live.js?v=15"></script>
 
 <div class="ambient" id="ambient" aria-hidden="true"></div>
 <section class="landing" id="landing">
@@ -610,6 +610,7 @@ const NEW_GAMES=[
   {id:"trail", name:"Magic of Kyle's Trail", glyph:"⛺", color:"var(--green)", blurb:"Help Kyle the scout spell the word by picking the right trail signs.", group:"Spelling"},
   {id:"arch", name:"Magic of Scrambled Letters", glyph:"Aa", color:"var(--brand)", blurb:"Drag each lowercase letter under its uppercase partner on the alphabet arch.", group:"Phonics & decoding"},
   {id:"blend", name:"Magic of Sound Blend", glyph:"c·a·t", color:"var(--red)", blurb:"Hear a word in sounds, tap the letters in order to blend it.", group:"Phonics & decoding"},
+  {id:"mahjong", name:"Magic of Sound Mahjong", glyph:"oa", color:"var(--green)", blurb:"Match tiles with the same letter and the same sound to clear the board.", group:"Phonics & decoding"},
   {id:"family", name:"Magic of Word Families", glyph:"-at", color:"var(--orange)", blurb:"Real words move into the house. Silly words feed the monster.", group:"Phonics & decoding"},
   {id:"syllable", name:"Magic of Syllable Splitter", glyph:"rab|bit", color:"var(--green)", blurb:"Snap a longer word where it breaks, like a candy bar.", group:"Phonics & decoding"},
   {id:"vowel", name:"Magic of Vowel Hunt", glyph:"a e i", color:"var(--purple)", blurb:"Listen for the vowel sound in the middle of the word.", group:"Phonics & decoding"},
@@ -1183,6 +1184,7 @@ const HELP={
   sentence:"Listen to the sentence, then tap the planks in order to build the bridge. Tap Cross the bridge when it is done.",
   story:"Read the story. Pick the word that fits in each blank.",
   speed:"A word flashes in the crystal ball. Read it out loud, then tap I read it. Pick the rabbit or the rocket when you are ready to go faster.",
+  mahjong:"Tap a tile to hear its sound. Two tiles match when they have the same letter and make the same sound, like o and o a in boat. You can only take a tile when its left or right side is open and nothing is on top of it.",
   ladder:"Change one letter at a time to climb the beanstalk, from the bottom word to the top word.",
   quest:"Three games to play today. Finish all three to earn a letter badge and keep your streak going.",
   balloons:"Read the word and look at the picture. Clap the parts of the word. Then tap the balloon with that number before it floats away.",
@@ -1280,6 +1282,7 @@ const ICONS={
   sentence:`<rect x="3" y="8" width="16" height="11" rx="5.500" fill="#fff"/><rect x="22" y="8" width="23" height="11" rx="5.500" fill="${Y}"/><rect x="3" y="23" width="25" height="11" rx="5.500" fill="#fff" opacity=".8"/><rect x="31" y="23" width="12" height="11" rx="5.500" fill="#fff"/><circle cx="8" cy="41" r="3" fill="#fff"/>`,
   story:`<path d="M24 12C18 7 10 7 4 9v28c6-2 14-2 20 3 6-5 14-5 20-3V9c-6-2-14-2-20 3z" fill="#fff"/><path d="M24 12v28" stroke="var(--c)" stroke-width="2"/><g stroke="var(--c)" stroke-width="2" stroke-linecap="round" opacity=".5"><path d="M9 16q5-1 10 1M9 22q5-1 10 1M29 17q5-2 10-1"/></g><rect x="29" y="22" width="10" height="6" rx="3" fill="${Y}"/>`,
   speed:`<circle cx="24" cy="26" r="17" fill="#fff"/><path d="M27 9L15 28h8l-2 12 12-19h-8z" fill="${Y}" stroke="#c98a00" stroke-width="1.200" stroke-linejoin="round"/><rect x="20" y="3" width="8" height="5" rx="2" fill="#fff"/>`,
+  mahjong:`<g transform="rotate(-8 16 26)"><rect x="5" y="9" width="20" height="28" rx="4" fill="#fff"/><text x="15" y="29" text-anchor="middle" font-family="Fredoka,sans-serif" font-weight="700" font-size="15" fill="#2f72cf">oa</text></g><g transform="rotate(8 34 24)"><rect x="25" y="9" width="20" height="28" rx="4" fill="${Y}"/><text x="35" y="29" text-anchor="middle" font-family="Fredoka,sans-serif" font-weight="700" font-size="17" fill="#28306a">o</text></g>`,
   ladder:`<rect x="10" y="3" width="5" height="42" rx="2.500" fill="#fff"/><rect x="33" y="3" width="5" height="42" rx="2.500" fill="#fff"/><g fill="#fff"><rect x="12" y="10" width="24" height="4.500" rx="2"/><rect x="12" y="21" width="24" height="4.500" rx="2"/></g><rect x="12" y="32" width="24" height="4.500" rx="2" fill="${Y}"/>`,
   quest:`<path d="M15 4h18l-5 14h-8z" fill="#fff" opacity=".8"/><circle cx="24" cy="29" r="15" fill="${Y}" stroke="#fff" stroke-width="3"/><path d="M24 19l3 6.200 6.800.9-5 4.700 1.300 6.700L24 34.200l-6.100 3.300 1.300-6.700-5-4.700 6.800-.9z" fill="#fff"/>`,
   garden:`<path d="M24 26v19" stroke="#fff" stroke-width="3.500" stroke-linecap="round"/><ellipse cx="16" cy="38" rx="7" ry="3.500" fill="#fff" transform="rotate(-25 16 38)"/><g fill="#fff">${[0,1,2,3,4,5].map(i=>`<ellipse cx="24" cy="8" rx="5.500" ry="8" transform="rotate(${i*60} 24 18)"/>`).join("")}</g><circle cx="24" cy="18" r="6" fill="${Y}"/>`
